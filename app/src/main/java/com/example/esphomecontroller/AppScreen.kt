@@ -36,6 +36,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     var selectedDevice by remember(location.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LocationStore.Device?>(null) }
     var isNew by remember { mutableStateOf(false) }
+    var provisioning by remember { mutableStateOf(false) }
     var removeId by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = page == Page.DEVICES && selectedDevice != null) { selectedDevice = null }
     var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
@@ -82,7 +83,8 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
             Column(Modifier.fillMaxSize().statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     val setup = editing
-                    if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
+                    if (provisioning) ProvisionScreen(onDismiss = { provisioning = false }, onFinished = { provisioning = false; page = Page.DISCOVER; scan.start() })
+                    else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
                         // A different interface yields different entity identities; drop the old cached ones.
                         if (setup.mode != updated.mode && !(setup.mode == null && updated.mode == "encrypted")) manager.forget(setup.id)
                         store.putDevice(updated); editing = null
@@ -91,7 +93,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                     }, onRemove = if (isNew) null else { { editing = null; removeId = setup.id } })
                     else when (page) {
                         Page.DASHBOARD -> DashboardScreen(store, dashboards, manager, onManageDashboards = { settingsPage = SettingsPage.DASHBOARDS; page = Page.SETTINGS }, onOpenDevice = { selectedDevice = it; page = Page.DEVICES })
-                        Page.DISCOVER -> DiscoverScreen(store, discovered, scan, onSetup = { edit(it, true) })
+                        Page.DISCOVER -> DiscoverScreen(store, discovered, scan, onSetup = { edit(it, true) }, onProvision = { provisioning = true })
                         Page.DEVICES -> {
                             val device = store.devices.firstOrNull { it.id == selectedDevice }
                             if (device == null) DeviceListScreen(store, manager, onOpen = { selectedDevice = it })
@@ -101,7 +103,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                     }
                 }
                 // A slimmer bar than Material's 80 dp NavigationBar: 64 dp with labels, 40 dp with icons only (the 32 dp indicator plus the same small gap).
-                if (editing == null) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
+                if (editing == null && !provisioning) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (store.navLabels) 64.dp else 40.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                         listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.DISCOVER, "Discover", Icons.AutoMirrored.Filled.List), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings)).forEach { (target, label, icon) ->
                             NavigationBarItem(

@@ -69,7 +69,7 @@ private fun securityLabel(device: LocationStore.Device): String = when (device.m
 }
 
 @Composable
-fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevice>, scan: ScanControls, onSetup: (LocationStore.Device) -> Unit) {
+fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevice>, scan: ScanControls, onSetup: (LocationStore.Device) -> Unit, onProvision: () -> Unit) {
     val location = store.location
     val available = discovered.values.filterNot { d -> store.contains(d.serviceName) }.sortedBy { it.displayName.lowercase() }
     ScreenHeader("Discover", subtitle = "Devices on this network") {
@@ -104,6 +104,7 @@ fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevic
                 ) { EncryptionIcon(d.encryption) }
             }
         }
+        item { OutlinedButton(onClick = onProvision) { Text("Set up a new device on Wi-Fi") } }
         item { OutlinedButton(onClick = { onSetup(LocationStore.Device("manual:${UUID.randomUUID()}", "", "")) }) { Text("Add a device by address") } }
     }
 }
