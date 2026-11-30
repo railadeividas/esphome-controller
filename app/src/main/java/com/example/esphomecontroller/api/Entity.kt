@@ -244,6 +244,41 @@ fun rgbForHue(hue: Float): Rgb {
     }
 }
 
+/** Saturation (0–1) of a colour; 0 for greys and black. */
+fun saturationOf(rgb: Rgb): Float {
+    val max = maxOf(rgb.red, rgb.green, rgb.blue)
+    return if (max <= 0f) 0f else ((max - minOf(rgb.red, rgb.green, rgb.blue)) / max).coerceIn(0f, 1f)
+}
+
+/** Colour at full value for a hue (degrees) and saturation (0–1); brightness is controlled separately. */
+fun rgbForHueSaturation(hue: Float, saturation: Float): Rgb {
+    val c = rgbForHue(hue); val s = saturation.coerceIn(0f, 1f)
+    return Rgb(1f - s * (1f - c.red), 1f - s * (1f - c.green), 1f - s * (1f - c.blue))
+}
+
+/** Short colour name for a hue and saturation, shown on the colour picker. */
+fun colourName(hue: Float, saturation: Float): String {
+    if (saturation < 0.12f) return "White"
+    val h = hue.mod(360f)
+    val names = listOf(0f to "Red", 15f to "Coral red", 35f to "Orange", 55f to "Yellow", 90f to "Lime", 130f to "Green", 165f to "Mint",
+        190f to "Cyan", 215f to "Sky blue", 240f to "Blue", 270f to "Violet", 300f to "Magenta", 330f to "Pink", 350f to "Rose")
+    return names.last { h >= it.first }.second
+}
+
+/** Approximate colour of a black-body white at [kelvin] (Tanner Helland's fit), for drawing temperature gradients. */
+fun kelvinColor(kelvin: Float): Rgb {
+    val t = kelvin.coerceIn(1000f, 40000f) / 100f
+    val r = if (t <= 66f) 255f else 329.7f * Math.pow((t - 60f).toDouble(), -0.1332).toFloat()
+    val g = if (t <= 66f) 99.47f * kotlin.math.ln(t) - 161.1f else 288.1f * Math.pow((t - 60f).toDouble(), -0.0755).toFloat()
+    val b = if (t >= 66f) 255f else if (t <= 19f) 0f else 138.5f * kotlin.math.ln(t - 10f) - 305f
+    return Rgb(r.coerceIn(0f, 255f) / 255f, g.coerceIn(0f, 255f) / 255f, b.coerceIn(0f, 255f) / 255f)
+}
+
+/** Name for a white temperature in kelvin. */
+fun kelvinName(kelvin: Int): String = when {
+    kelvin < 2700 -> "Candle"; kelvin < 3500 -> "Warm white"; kelvin < 4500 -> "Neutral white"; kelvin < 5500 -> "Daylight"; else -> "Cool white"
+}
+
 /** Kelvin for display; ESPHome uses mireds. */
 fun miredsToKelvin(mireds: Float): Int = if (mireds > 0f) Math.round(1_000_000f / mireds) else 0
 

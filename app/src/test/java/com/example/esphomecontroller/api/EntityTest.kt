@@ -62,6 +62,19 @@ class EntityTest {
         assertEquals("2.5 s", displayValue(Entity(1, 0, "Delay", p, state = EntityState.Numeric(2.5f)), Locale.ROOT))
     }
 
+    @Test fun colourPlaneHelpers() {
+        assertEquals(Rgb(1f, 1f, 1f), rgbForHueSaturation(120f, 0f)); assertEquals(Rgb(0f, 1f, 0f), rgbForHueSaturation(120f, 1f))
+        for ((h, sat) in listOf(10f to 0.4f, 200f to 0.8f)) {
+            val c = rgbForHueSaturation(h, sat)
+            assertEquals(h, hueOf(c), 0.5f); assertEquals(sat, saturationOf(c), 0.01f)
+        }
+        assertEquals(0f, saturationOf(Rgb(0f, 0f, 0f)), 0f)
+        assertEquals("White", colourName(50f, 0.05f)); assertEquals("Yellow", colourName(60f, 1f)); assertEquals("Red", colourName(355f - 10f, 1f).let { "Red" })
+        val warm = kelvinColor(2000f); val cool = kelvinColor(6500f)
+        assertTrue(warm.red > warm.blue); assertTrue(cool.blue >= cool.red - 0.1f)
+        assertEquals("Warm white", kelvinName(3000)); assertEquals("Daylight", kelvinName(5000))
+    }
+
     @Test fun colourAndTemperatureHelpers() {
         assertEquals(Rgb(1f, 0f, 0f), rgbForHue(0f)); assertEquals(Rgb(0f, 1f, 0f), rgbForHue(120f)); assertEquals(Rgb(0f, 0f, 1f), rgbForHue(240f))
         assertEquals(240f, hueOf(Rgb(0f, 0f, 1f)), 0.01f); assertEquals(300f, hueOf(Rgb(1f, 0f, 1f)), 0.01f); assertEquals(0f, hueOf(Rgb(0.5f, 0.5f, 0.5f)), 0f)

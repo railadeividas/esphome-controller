@@ -4,6 +4,12 @@ package com.example.esphomecontroller
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -504,28 +510,119 @@ private fun LockButtons(entity: Entity, p: Platform.Lock, send: Sender, includeO
     }
 }
 
+/**
+ * Light controls in the sheet: a Colour / White light switch (only when the light supports both), a 2D colour plane
+ * (hue across, saturation down) or a warm-to-cool strip, then a gradient brightness bar. Values follow the finger
+ * locally and are sent only on release.
+ */
 @Composable
 private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
     val s = entity.state as? EntityState.Light
-    if (p.supportsBrightness && s?.brightness != null) BrightnessSlider(entity, send, label = "Brightness")
-    if (p.supportsRgb) {
-        var hue by remember(entity.stableId, s?.rgb) { mutableFloatStateOf(s?.rgb?.let(::hueOf) ?: 0f) }
-        val c = rgbForHue(hue)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Caption("Colour")
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(16.dp).background(Color(c.red, c.green, c.blue), CircleShape))
+    val hasColour = p.supportsRgb
+    val hasWhite = p.supportsColorTemperature
+    var white by remember(entity.stableId) { mutableStateOf(!hasColour || (hasWhite && s?.rgb == null && s?.mireds != null)) }
+    var hue by remember(entity.stableId, s?.rgb) { mutableFloatStateOf(s?.rgb?.let(::hueOf) ?: 0f) }
+    var sat by remember(entity.stableId, s?.rgb) { mutableFloatStateOf(s?.rgb?.let(::saturationOf) ?: 1f) }
+    val minM = p.minMireds ?: 153f; val maxM = p.maxMireds ?: 500f
+    var mireds by remember(entity.stableId, s?.mireds) { mutableFloatStateOf((s?.mireds ?: (minM + maxM) / 2).coerceIn(minM, maxM)) }
+    val showWhite = hasWhite && (white || !hasColour)
+    if (hasColour && hasWhite) {
+        TabRow(selectedTabIndex = if (white) 1 else 0, containerColor = Color.Transparent) {
+            Tab(selected = !white, onClick = { white = false }, text = { Text("Color") })
+            Tab(selected = white, onClick = { white = true }, text = { Text("White light") })
         }
-        Slider(value = hue, valueRange = 0f..360f, enabled = send.ready, onValueChange = { hue = it }, onValueChangeFinished = { send(Command.SetRgb(rgbForHue(hue))) },
-            colors = SliderDefaults.colors(thumbColor = Color(c.red, c.green, c.blue)), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(4.dp))
     }
-    if (p.supportsColorTemperature) {
-        val min = p.minMireds!!; val max = p.maxMireds!!
-        var mireds by remember(entity.stableId, s?.mireds) { mutableFloatStateOf((s?.mireds ?: (min + max) / 2).coerceIn(min, max)) }
-        Caption("Colour temperature · ${miredsToKelvin(mireds)} K")
-        Slider(value = mireds, valueRange = min..max, enabled = send.ready, onValueChange = { mireds = it }, onValueChangeFinished = { send(Command.SetColorTemperature(mireds)) }, modifier = Modifier.fillMaxWidth())
+    val shape = MaterialTheme.shapes.medium
+    val thumb = 22.dp
+    val c = rgbForHueSaturation(hue, sat)
+    val current = if (showWhite) kelvinColor(miredsToKelvin(mireds).toFloat()) else c
+    if (showWhite) {
+        val kMin = 1_000_000f / maxM; val kMax = 1_000_000f / minM
+        val kelvin = 1_000_000f / mireds
+        val frac = if (kMax > kMin) ((kelvin - kMin) / (kMax - kMin)).coerceIn(0f, 1f) else 0.5f
+        val brush = Brush.horizontalGradient((0..8).map { i -> kelvinColor(kMin + (kMax - kMin) * i / 8f).let { Color(it.red, it.green, it.blue) } })
+        PickerSurface(shape, brush, null, frac, 0.5f, current, thumb, send.ready,
+            label = "${Math.round(kelvin)} K · ${kelvinName(Math.round(kelvin))}",
+            onChange = { x, _ -> mireds = 1_000_000f / (kMin + (kMax - kMin) * x) },
+            onDone = { send(Command.SetColorTemperature(mireds)) })
+    } else if (hasColour) {
+        val hues = Brush.horizontalGradient((0..6).map { i -> rgbForHue(i * 60f).let { Color(it.red, it.green, it.blue) } })
+        PickerSurface(shape, hues, Brush.verticalGradient(listOf(Color.White, Color.Transparent)), hue / 360f, 1f - sat, current, thumb, send.ready,
+            label = colourName(hue, sat),
+            onChange = { x, y -> hue = x * 360f; sat = 1f - y },
+            onDone = { send(Command.SetRgb(rgbForHueSaturation(hue, sat))) })
+    }
+    if (p.supportsBrightness && s?.brightness != null) {
+        Spacer(Modifier.height(12.dp))
+        Caption("Brightness")
+        Spacer(Modifier.height(6.dp))
+        GradientBrightness(entity, s.brightness, Color(current.red, current.green, current.blue), send)
     }
     if (p.effects.isNotEmpty()) LabeledRow("Effect") { OptionDropdown(s?.effect ?: "None", listOf("None") + p.effects, send.ready) { send(Command.SetEffect(it)) } }
+}
+
+/** A box that reports touches as fractions (0–1) of its size while pressed and calls [onDone] on release. */
+@Composable
+private fun DragBox(modifier: Modifier, enabled: Boolean, onChange: (Float, Float) -> Unit, onDone: () -> Unit, content: @Composable BoxWithConstraintsScope.() -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    BoxWithConstraints(
+        modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                change((down.position.x / size.width).coerceIn(0f, 1f), (down.position.y / size.height).coerceIn(0f, 1f))
+                down.consume()
+                while (true) {
+                    val c = awaitPointerEvent().changes.firstOrNull() ?: break
+                    if (!c.pressed) break
+                    change((c.position.x / size.width).coerceIn(0f, 1f), (c.position.y / size.height).coerceIn(0f, 1f))
+                    c.consume()
+                }
+                done()
+            }
+        },
+        content = content,
+    )
+}
+
+@Composable
+private fun PickerSurface(
+    shape: androidx.compose.ui.graphics.Shape, brush: Brush, overlay: Brush?, fx: Float, fy: Float, colour: Rgb, thumb: Dp, enabled: Boolean,
+    label: String, onChange: (Float, Float) -> Unit, onDone: () -> Unit,
+) {
+    DragBox(Modifier.fillMaxWidth().height(110.dp), enabled, onChange, onDone) {
+        Box(Modifier.fillMaxSize().clip(shape).background(brush).then(if (overlay != null) Modifier.background(overlay) else Modifier))
+        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.45f), modifier = Modifier.padding(8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+        PickerThumb(Modifier.offset(x = maxWidth * fx - thumb / 2, y = maxHeight * fy - thumb / 2), thumb, Color(colour.red, colour.green, colour.blue))
+    }
+}
+
+@Composable
+private fun PickerThumb(modifier: Modifier, size: Dp, colour: Color) {
+    Box(modifier.size(size).shadow(2.dp, CircleShape).background(colour, CircleShape).border(3.dp, Color.White, CircleShape))
+}
+
+/** Full-width rounded bar from dark to the current colour with the sun icon and percentage inside. */
+@Composable
+private fun GradientBrightness(entity: Entity, brightness: Float, colour: Color, send: Sender) {
+    var value by remember(entity.stableId, brightness) { mutableFloatStateOf(brightness.coerceIn(0f, 1f)) }
+    val thumb = 22.dp
+    DragBox(Modifier.fillMaxWidth().height(44.dp), send.ready, { x, _ -> value = x.coerceAtLeast(0.01f) }, { send(Command.SetBrightness(value)) }) {
+        Box(
+            Modifier.fillMaxSize().clip(ButtonDefaults.shape)
+                .background(Brush.horizontalGradient(listOf(Color(0xFF1B1B1F), colour))),
+        )
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.WbSunny, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("${Math.round(value * 100)}%", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        }
+        PickerThumb(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - thumb) * value), thumb, colour)
+    }
 }
 
 @Composable
