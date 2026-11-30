@@ -69,7 +69,9 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     /** Devices that connected at least once since their last manual retry; they get more tries after a drop. */
     private val connectedOnce = mutableSetOf<String>()
     /** Devices whose tries are used up; retried only on pull to refresh, a network change or an edit. */
-    private val gaveUp = mutableSetOf<String>()
+    private val gaveUp = mutableStateMapOf<String, Unit>()
+    /** True once the retries for this device are used up (observable, so the UI can offer pull to refresh). */
+    fun hasGivenUp(deviceId: String) = deviceId in gaveUp
     private val rescanned = mutableSetOf<String>()
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
@@ -206,7 +208,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
             if (session?.connection is ConnectionState.Failed) {
                 if (ReconnectPolicy.shouldGiveUp(tries, id in connectedOnce)) {
                     // Stop here: no more retries until the user pulls to refresh or the network changes.
-                    gaveUp.add(id)
+                    gaveUp[id] = Unit
                     if (target.device.followDiscovery) requestDiscovery(now)
                     continue
                 }

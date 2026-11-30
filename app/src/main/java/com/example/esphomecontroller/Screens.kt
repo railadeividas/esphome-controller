@@ -152,8 +152,8 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
                 )
             }
         }
-        if (store.devices.any { manager.sessions[it.id].isOffline }) item {
-            Text("Offline devices are retried a few times, then left alone. Pull down to try again.",
+        if (store.devices.any { manager.hasGivenUp(it.id) }) item {
+            Text("Some devices could not be reached and are no longer retried. Pull down to try again.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
