@@ -192,7 +192,7 @@ fun DashboardSettingsSheet(board: Dashboard, dashboards: DashboardStore, onDismi
     val s = board.settings
     fun set(change: DashboardSettings) = dashboards.updateSettings(board.id, change)
     ModalBottomSheet(onDismissRequest = { dashboards.rename(board.id, name); dashboards.setDescription(board.id, description); onDismiss() }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Dashboard settings", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(description, { description = it }, label = { Text("Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
