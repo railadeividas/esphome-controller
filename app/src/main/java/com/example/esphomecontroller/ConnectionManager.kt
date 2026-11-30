@@ -50,6 +50,14 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     /** Incremented when a device that follows discovery cannot be reached, so the UI can scan for its new address. */
     var discoveryRequests by mutableIntStateOf(0); private set
     private var lastDiscoveryRequest = 0L
+
+    /** Asks the UI for a silent network scan (new devices and moved addresses); close requests are merged. */
+    private fun requestDiscovery(now: Long = SystemClock.elapsedRealtime(), force: Boolean = false) {
+        if (!force && now - lastDiscoveryRequest < 10_000L) return
+        lastDiscoveryRequest = now; discoveryRequests++
+    }
+
+    private fun clearRetry(id: String) { attempts.remove(id); nextAttempt.remove(id); gaveUp.remove(id); rescanned.remove(id) }
     /** Wall-clock time each device was last seen connected, in memory only. */
     private val lastSeen = mutableMapOf<String, Long>()
     fun lastSeen(deviceId: String): Long? = lastSeen[deviceId]
@@ -58,6 +66,11 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     private val targets = mutableMapOf<String, Target>()
     private val attempts = mutableMapOf<String, Int>()
     private val nextAttempt = mutableMapOf<String, Long>()
+    /** Devices that connected at least once since their last manual retry; they get more tries after a drop. */
+    private val connectedOnce = mutableSetOf<String>()
+    /** Devices whose tries are used up; retried only on pull to refresh, a network change or an edit. */
+    private val gaveUp = mutableSetOf<String>()
+    private val rescanned = mutableSetOf<String>()
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private var currentNetwork: Network? = null
@@ -130,12 +143,19 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         connectDue()
     }
 
-    /** Pull to refresh: retries the given devices that are not connected right away, skipping the backoff. */
-    fun reconnectNow(deviceIds: Collection<String>) {
+    /**
+     * Pull to refresh: retries the given devices that are not connected right away, with a fresh round of tries.
+     * Also scans the network when [scan] is set or when a retried device follows discovery (its address may have changed).
+     */
+    fun reconnectNow(deviceIds: Collection<String>, scan: Boolean = false) {
+        var wantScan = scan
         for (id in deviceIds) {
-            if (id !in targets || sessions[id]?.connection is ConnectionState.Connected) continue
-            sessions.remove(id)?.close(); attempts.remove(id); nextAttempt.remove(id); setupErrors.remove(id)
+            val target = targets[id] ?: continue
+            if (sessions[id]?.connection is ConnectionState.Connected) continue
+            sessions.remove(id)?.close(); clearRetry(id); connectedOnce.remove(id); setupErrors.remove(id)
+            if (target.device.followDiscovery) wantScan = true
         }
+        if (wantScan) requestDiscovery(force = true)
         connectDue()
     }
 
@@ -148,7 +168,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
 
     private fun stop(id: String) {
         targets.remove(id); sessions.remove(id)?.close(); setupErrors.remove(id)
-        attempts.remove(id); nextAttempt.remove(id)
+        clearRetry(id); connectedOnce.remove(id)
     }
 
     private fun sameConnection(a: LocationStore.Device, b: LocationStore.Device) = a.address == b.address && a.mode == b.mode
@@ -158,7 +178,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         currentNetwork = network
         for (id in targets.keys) {
             // Sockets opened on a previous network are unusable; failed ones may succeed now.
-            if (changed || sessions[id]?.connection is ConnectionState.Failed) { sessions.remove(id)?.close(); attempts.remove(id); nextAttempt.remove(id) }
+            if (changed || sessions[id]?.connection is ConnectionState.Failed) { sessions.remove(id)?.close(); clearRetry(id) }
         }
         connectDue()
     }
@@ -177,23 +197,31 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
             }
             if (id in setupErrors) continue
             when (session?.connection) {
-                is ConnectionState.Connected -> { attempts.remove(id); lastSeen[id] = System.currentTimeMillis(); continue }
+                is ConnectionState.Connected -> { clearRetry(id); connectedOnce.add(id); lastSeen[id] = System.currentTimeMillis(); continue }
                 ConnectionState.Connecting -> continue
                 else -> Unit
             }
-            if (id in setupErrors || now < (nextAttempt[id] ?: 0)) continue
-            if (session?.connection is ConnectionState.Failed && target.device.followDiscovery && now - lastDiscoveryRequest > 60_000L) {
-                lastDiscoveryRequest = now; discoveryRequests++
+            if (id in gaveUp) continue
+            val tries = attempts[id] ?: 0
+            if (session?.connection is ConnectionState.Failed) {
+                if (ReconnectPolicy.shouldGiveUp(tries, id in connectedOnce)) {
+                    // Stop here: no more retries until the user pulls to refresh or the network changes.
+                    gaveUp.add(id)
+                    if (target.device.followDiscovery) requestDiscovery(now)
+                    continue
+                }
+                // The first failure may mean the address changed: rescan once so the next try can use a fresh one.
+                if (target.device.followDiscovery && rescanned.add(id)) requestDiscovery(now)
             }
+            if (now < (nextAttempt[id] ?: 0)) continue
             session?.close(); sessions.remove(id)
             val replacement = when (val result = createSession(target.device)) {
                 is SessionResult.Ready -> result.session
                 is SessionResult.NeedsSetup -> { setupErrors[id] = result.message; continue }
             }
             sessions[id] = replacement
-            val attempt = (attempts[id] ?: 0).coerceAtMost(5)
-            attempts[id] = attempt + 1
-            nextAttempt[id] = now + (5000L shl attempt).coerceAtMost(120_000L) + Random.nextLong(0, 2000)
+            attempts[id] = tries + 1
+            nextAttempt[id] = now + ReconnectPolicy.delayAfterMs(tries + 1) + Random.nextLong(0, 2000)
         }
     }
 

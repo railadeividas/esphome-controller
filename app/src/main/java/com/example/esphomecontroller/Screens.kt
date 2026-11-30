@@ -30,6 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,12 +127,20 @@ fun DeviceAvatar(icon: ImageVector, connected: Boolean, size: Dp = ListIconSize)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (String) -> Unit) {
     val location = store.location
     ScreenHeader("Devices", subtitle = deviceCount(store.devices.size))
     if (store.devices.isEmpty()) Text("No devices yet. Add one from Discover.")
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp)) {
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    // Always available: retries every offline device with a fresh round of tries and scans for new devices and moved addresses.
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+        refreshing = true; manager.reconnectNow(store.devices.map { it.id }, scan = true)
+        scope.launch { delay(1200); refreshing = false }
+    }) {
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp)) {
         items(store.devices, key = { it.id }) { d ->
             val session = manager.sessions[d.id]
             val setupError = manager.setupErrors[d.id]
@@ -141,6 +152,11 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
                 )
             }
         }
+        if (store.devices.any { manager.sessions[it.id].isOffline }) item {
+            Text("Offline devices are retried a few times, then left alone. Pull down to try again.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     }
 }
 
