@@ -25,4 +25,24 @@ class DiscoveryTest {
         assertEquals(EncryptionAdvert.UNKNOWN, unknown.encryption); assertNull(recommendedMode(unknown)); assertNull(recommendedMode(null))
         assertEquals(EncryptionAdvert.REQUIRED, parseEsphomeTxt("d", "x:1", txt("API_ENCRYPTION" to null)).encryption)
     }
+
+    @Test fun macIsNormalisedAndOptional() {
+        assertEquals("aabbccddeeff", parseEsphomeTxt("a", "x:1", txt("version" to "1", "mac" to "AA:BB:CC:DD:EE:FF")).mac)
+        assertEquals("aabbccddeeff", parseEsphomeTxt("a", "x:1", txt("mac" to "aabbccddeeff")).mac)
+        assertNull(parseEsphomeTxt("a", "x:1", txt("mac" to "not-a-mac")).mac)
+        assertNull(parseEsphomeTxt("a", "x:1", txt("version" to "1")).mac)
+    }
+
+    @Test fun renamedDeviceReplacesItsOldEntry() {
+        val found = mutableMapOf<String, DiscoveredDevice>()
+        found.putDeduplicated(DiscoveredDevice("old-name", "192.0.2.5:6053", mac = "aabbccddeeff"))
+        found.putDeduplicated(DiscoveredDevice("other", "192.0.2.6:6053", mac = "112233445566"))
+        found.putDeduplicated(DiscoveredDevice("new-name", "192.0.2.5:6053", mac = "aabbccddeeff"))
+        assertEquals(setOf("new-name", "other"), found.keys)
+        // Re-resolving the same name updates it in place; devices without a MAC are never merged.
+        found.putDeduplicated(DiscoveredDevice("new-name", "192.0.2.9:6053", mac = "aabbccddeeff"))
+        assertEquals("192.0.2.9:6053", found["new-name"]!!.address)
+        found.putDeduplicated(DiscoveredDevice("n1", "x:1")); found.putDeduplicated(DiscoveredDevice("n2", "x:2"))
+        assertEquals(setOf("new-name", "other", "n1", "n2"), found.keys)
+    }
 }

@@ -43,7 +43,7 @@ Updated 2026-11-30. `main` was pushed through `0c4e6b1` (light colour controls, 
 
 **Connections**
 - All of the app's devices connect while the app is visible; independent jittered backoff, network-change reconnects, keepalive pings. Wrong keys, encryption mismatches and rejected web credentials stop retrying and show "Fix connection settings". Failure reasons are mapped to short messages without addresses (`failureReason`).
-- Discovery: Refresh-only 30 s scans with spinner/Stop; found devices persist (ViewModel) until the app closes; devices already in the app are hidden. Silent 15 s background scans run at start and when a follow-discovery device is unreachable, to refresh saved addresses.
+- Discovery: Refresh-only 30 s scans with spinner/Stop; found devices persist (ViewModel) until the app closes and are de-duplicated by the `mac` TXT record (a renamed device replaces its old entry; `putDeduplicated`); devices already in the app are hidden. Silent 15 s background scans run at start and when a follow-discovery device is unreachable, to refresh saved addresses.
 - Setup: TXT-based pre-selection (`api_encryption` etc.), read-only Test connection before saving with specific errors, "Look up device" for manual addresses, inline key validation. Key provisioning over zero-PSK Noise was deliberately left out.
 
 **UI**

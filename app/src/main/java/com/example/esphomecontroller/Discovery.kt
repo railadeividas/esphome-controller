@@ -22,6 +22,8 @@ data class DiscoveredDevice(
     val board: String? = null,
     val project: String? = null,
     val encryption: EncryptionAdvert = EncryptionAdvert.UNKNOWN,
+    /** The device's MAC as 12 lowercase hex digits (`mac` record): unlike the service name it survives renaming the device. */
+    val mac: String? = null,
 ) {
     val displayName: String get() = friendlyName ?: serviceName
     /** e.g. "ESP32 · esp32dev · ESPHome 2026.11.0". */
@@ -40,7 +42,20 @@ fun parseEsphomeTxt(serviceName: String, address: String, attributes: Map<String
         else -> EncryptionAdvert.UNKNOWN
     }
     val project = listOfNotNull(value("project_name"), value("project_version")).joinToString(" ").ifBlank { null }
-    return DiscoveredDevice(serviceName, address, value("friendly_name"), value("version"), value("platform"), value("board"), project, encryption)
+    return DiscoveredDevice(serviceName, address, value("friendly_name"), value("version"), value("platform"), value("board"), project, encryption, normalizeMac(value("mac")))
+}
+
+/** Lowercase hex without separators; null when [raw] is not a MAC address. */
+fun normalizeMac(raw: String?): String? = raw?.lowercase()?.filter { it != ':' && it != '-' }?.takeIf { it.length == 12 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+/**
+ * Records [device] under its service name, first dropping other entries with the same MAC: a device renamed since an earlier scan
+ * is announced under a new service name, and the old name would otherwise stay listed as a second device. The newest resolution wins.
+ */
+fun MutableMap<String, DiscoveredDevice>.putDeduplicated(device: DiscoveredDevice) {
+    val mac = device.mac
+    if (mac != null) entries.removeAll { it.key != device.serviceName && it.value.mac == mac }
+    this[device.serviceName] = device
 }
 
 /** The connection type to pre-select for a newly discovered device, or null when the user has to choose. */

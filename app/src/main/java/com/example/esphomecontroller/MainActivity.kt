@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
                         val host = info.host?.hostAddress
                         if (found.containsKey(info.serviceName) && host != null) {
                             val address = joinAddress(host, info.port)
-                            devices[info.serviceName] = parseEsphomeTxt(info.serviceName, address, info.attributes.orEmpty())
+                            devices.putDeduplicated(parseEsphomeTxt(info.serviceName, address, info.attributes.orEmpty()))
                             store.applyDiscovered(info.serviceName, address)
                         }
                         resolveNext(current)
