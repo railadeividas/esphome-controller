@@ -521,8 +521,12 @@ private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
     val hasColour = p.supportsRgb
     val hasWhite = p.supportsColorTemperature
     var white by remember(entity.stableId) { mutableStateOf(!hasColour || (hasWhite && s?.rgb == null && s?.mireds != null)) }
-    var hue by remember(entity.stableId, s?.rgb) { mutableFloatStateOf(s?.rgb?.let(::hueOf) ?: 0f) }
-    var sat by remember(entity.stableId, s?.rgb) { mutableFloatStateOf(s?.rgb?.let(::saturationOf) ?: 1f) }
+    // Hue is kept while the reported colour is white (saturation 0), where the hue is undefined, so the thumb stays put.
+    var hue by remember(entity.stableId) { mutableFloatStateOf(s?.rgb?.let(::hueOf) ?: 0f) }
+    var sat by remember(entity.stableId) { mutableFloatStateOf(s?.rgb?.let(::saturationOf) ?: 1f) }
+    LaunchedEffect(s?.rgb) {
+        s?.rgb?.let { if (saturationOf(it) > 0.02f) { hue = hueOf(it); sat = saturationOf(it) } else sat = 0f }
+    }
     val minM = p.minMireds ?: 153f; val maxM = p.maxMireds ?: 500f
     var mireds by remember(entity.stableId, s?.mireds) { mutableFloatStateOf((s?.mireds ?: (minM + maxM) / 2).coerceIn(minM, maxM)) }
     val showWhite = hasWhite && (white || !hasColour)
@@ -548,9 +552,9 @@ private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
             onDone = { send(Command.SetColorTemperature(mireds)) })
     } else if (hasColour) {
         val hues = Brush.horizontalGradient((0..6).map { i -> rgbForHue(i * 60f).let { Color(it.red, it.green, it.blue) } })
-        PickerSurface(shape, hues, Brush.verticalGradient(listOf(Color.White, Color.Transparent)), hue / 360f, 1f - sat, current, thumb, send.ready,
+        PickerSurface(shape, hues, Brush.verticalGradient(listOf(Color.White, Color.Transparent)), hue / COLOUR_PLANE_MAX_HUE, sat, current, thumb, send.ready,
             label = colourName(hue, sat),
-            onChange = { x, y -> hue = x * 360f; sat = 1f - y },
+            onChange = { x, y -> hue = x * COLOUR_PLANE_MAX_HUE; sat = y },
             onDone = { send(Command.SetRgb(rgbForHueSaturation(hue, sat))) })
     }
     if (p.supportsBrightness && s?.brightness != null) {
@@ -561,6 +565,9 @@ private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
     }
     if (p.effects.isNotEmpty()) LabeledRow("Effect") { OptionDropdown(s?.effect ?: "None", listOf("None") + p.effects, send.ready) { send(Command.SetEffect(it)) } }
 }
+
+/** The plane's right edge is just short of 360°, which is the same red as the left edge and would read back as 0°. */
+private const val COLOUR_PLANE_MAX_HUE = 359f
 
 /** A box that reports touches as fractions (0–1) of its size while pressed and calls [onDone] on release. */
 @Composable

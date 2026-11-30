@@ -326,7 +326,7 @@ private fun EntitySheet(
     store: LocationStore, manager: ConnectionManager, device: LocationStore.Device, entity: Entity, session: ControlSession?, live: Entity?,
     onOpenDevice: ((String) -> Unit)?, onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             val setupError = manager.setupErrors[device.id]
             AppListRow(
