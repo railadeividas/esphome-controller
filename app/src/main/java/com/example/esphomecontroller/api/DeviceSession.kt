@@ -169,7 +169,7 @@ class DeviceSession(private val host: String, private val port: Int, private val
     }
 
     companion object {
-        const val CONNECT_TIMEOUT_MS = 8_000
+        const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 60_000
         const val PING_INTERVAL_MS = 20_000L
     }

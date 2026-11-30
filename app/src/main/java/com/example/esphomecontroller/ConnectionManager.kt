@@ -189,8 +189,12 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         while (true) { connectDue(); delay(1000) }
     }
 
+    /** Without any network there is nothing to reach; retries are not counted until one is available again. */
+    private fun hasNetwork(): Boolean = try { connectivity?.activeNetwork != null } catch (_: Exception) { true }
+
     private fun connectDue() {
         val now = SystemClock.elapsedRealtime()
+        if (!hasNetwork()) return
         for ((id, target) in targets) {
             val session = sessions[id]
             (session?.connection as? ConnectionState.Failed)?.takeIf { it.needsSetup }?.let { failed ->
@@ -215,7 +219,11 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
                 // The first failure may mean the address changed: rescan once so the next try can use a fresh one.
                 if (target.device.followDiscovery && rescanned.add(id)) requestDiscovery(now)
             }
-            if (now < (nextAttempt[id] ?: 0)) continue
+            if (session?.connection is ConnectionState.Failed) {
+                // The wait counts from the failure, not from the start of the attempt.
+                val due = nextAttempt.getOrPut(id) { now + ReconnectPolicy.waitBeforeNextMs(tries, id in connectedOnce) + Random.nextLong(0, 2000) }
+                if (now < due) continue
+            }
             session?.close(); sessions.remove(id)
             val replacement = when (val result = createSession(target.device)) {
                 is SessionResult.Ready -> result.session
@@ -223,7 +231,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
             }
             sessions[id] = replacement
             attempts[id] = tries + 1
-            nextAttempt[id] = now + ReconnectPolicy.delayAfterMs(tries + 1) + Random.nextLong(0, 2000)
+            nextAttempt.remove(id)
         }
     }
 

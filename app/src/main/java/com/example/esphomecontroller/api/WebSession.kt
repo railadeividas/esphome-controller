@@ -119,7 +119,7 @@ fun parseWebId(id: String): List<String>? {
 
 /** Credentials are only provided after a server challenge; redirects stay disabled. */
 fun createWebClient(username: String?, password: String?): OkHttpClient =
-    OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
+    OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).apply {
             if (username != null && password != null) {
                 val credentials = Credentials(username, password)
