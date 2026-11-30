@@ -100,7 +100,7 @@ private fun BluetoothSection(adapter: BluetoothAdapter, onSelect: (ImprovDevice)
     val devices = found.values.sortedBy { it.name.lowercase() }
     if (devices.isEmpty()) {
         Text(
-            if (scanned && !scanner.scanning) "No devices found. Power the device on near the phone; only devices that offer Wi-Fi setup over Bluetooth (ESPHome esp32_improv) are listed."
+            if (scanned && !scanner.scanning) "No devices found. Power the device on near the phone; only devices that offer Wi-Fi setup over Bluetooth (ESPHome improv_ble) are listed."
             else "Search for devices that are waiting for Wi-Fi settings.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
