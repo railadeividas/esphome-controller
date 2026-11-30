@@ -24,6 +24,11 @@ class ReconnectPolicyTest {
         assertEquals(listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L), (0..4).map { ReconnectPolicy.waitBeforeNextMs(it, wasConnected = true) })
     }
 
+    @Test fun awayForMoreThanFiveMinutesStartsOver() {
+        assertFalse(ReconnectPolicy.awayTooLong(5 * 60_000L))
+        assertTrue(ReconnectPolicy.awayTooLong(5 * 60_000L + 1))
+    }
+
     @Test fun waitIsClampedOutsideTheTable() {
         assertEquals(0L, ReconnectPolicy.waitBeforeNextMs(-1, wasConnected = false))
         assertEquals(120_000L, ReconnectPolicy.waitBeforeNextMs(9, wasConnected = true))

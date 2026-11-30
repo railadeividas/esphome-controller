@@ -73,6 +73,10 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     /** True once the retries for this device are used up (observable, so the UI can offer pull to refresh). */
     fun hasGivenUp(deviceId: String) = deviceId in gaveUp
     private val rescanned = mutableSetOf<String>()
+    /** Whether the app is visible; nothing connects otherwise. */
+    private var active = true
+    /** When the app was left (elapsed realtime), or null while it is visible. */
+    private var inactiveSince: Long? = null
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private var currentNetwork: Network? = null
@@ -135,10 +139,21 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
 
     /** Reconciles sessions with the app's devices. Only devices whose connection settings changed are restarted. */
     fun sync(devices: List<LocationStore.Device>, active: Boolean) {
-        val wanted = if (active) devices.associateBy { it.id } else emptyMap()
+        val now = SystemClock.elapsedRealtime()
+        if (!active && inactiveSince == null) inactiveSince = now
+        // After a long absence everything starts over; a short one keeps what the app had given up on.
+        val away = if (active) inactiveSince?.let { now - it } else null
+        if (active) inactiveSince = null
+        this.active = active
+        if (away != null && ReconnectPolicy.awayTooLong(away)) {
+            gaveUp.keys.toList().forEach { stop(it) }
+            connectedOnce.clear()
+        }
+        // While the app is not visible nothing connects, but devices already given up keep their offline state.
+        val wanted = if (active) devices.associateBy { it.id } else devices.filter { it.id in gaveUp }.associateBy { it.id }
         for ((id, target) in targets.toList()) {
             val device = wanted[id]
-            if (device == null || !sameConnection(device, target.device)) stop(id)
+            if (device == null || !sameConnection(device, target.device)) stop(id, keepHistory = !active && devices.any { it.id == id })
             else targets[id] = target.copy(device = device)
         }
         for ((id, device) in wanted) if (id !in targets) { targets[id] = Target(device); setupErrors.remove(id) }
@@ -168,9 +183,10 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         connectDue()
     }
 
-    private fun stop(id: String) {
+    /** [keepHistory] keeps the fact that the device connected before, so it still gets the longer retry round. */
+    private fun stop(id: String, keepHistory: Boolean = false) {
         targets.remove(id); sessions.remove(id)?.close(); setupErrors.remove(id)
-        clearRetry(id); connectedOnce.remove(id)
+        clearRetry(id); if (!keepHistory) connectedOnce.remove(id)
     }
 
     private fun sameConnection(a: LocationStore.Device, b: LocationStore.Device) = a.address == b.address && a.mode == b.mode
@@ -194,7 +210,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
 
     private fun connectDue() {
         val now = SystemClock.elapsedRealtime()
-        if (!hasNetwork()) return
+        if (!active || !hasNetwork()) return
         for ((id, target) in targets) {
             val session = sessions[id]
             (session?.connection as? ConnectionState.Failed)?.takeIf { it.needsSetup }?.let { failed ->
