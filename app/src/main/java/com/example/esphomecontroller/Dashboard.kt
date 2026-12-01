@@ -350,7 +350,7 @@ private fun EntitySheet(
                 onClick = { onOpenDevice(device.id) }, chevron = true, summaryIsError = setupError != null,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp))
+            EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp), chart = store.chart)
         }
 }
 

@@ -23,14 +23,20 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import com.example.esphomecontroller.api.ChartColor
+import com.example.esphomecontroller.api.ChartLine
+import com.example.esphomecontroller.api.ChartSettings
+import kotlin.math.roundToInt
 
 /** The pages under Settings; null is the top-level list. */
-enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, ABOUT }
+enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, CHART, ABOUT }
 
 // Fixed accent colours for the round category icons, like Android's system settings.
 private val DashboardsColor = Color(0xFF3D7BF4)
 private val LocationsColor = Color(0xFF2FA866)
 private val AppearanceColor = Color(0xFF8B5CF6)
+private val ChartColorAccent = Color(0xFFE8833A)
 private val AboutColor = Color(0xFF7A7785)
 
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
@@ -43,6 +49,7 @@ fun SettingsScreen(store: LocationStore, dashboards: DashboardStore, manager: Co
         SettingsPage.DASHBOARDS -> DashboardsSettings(store, dashboards, manager, back)
         SettingsPage.LOCATIONS -> LocationsSettings(store, back)
         SettingsPage.APPEARANCE -> AppearanceSettings(store, back)
+        SettingsPage.CHART -> ChartSettingsPage(store, back)
         SettingsPage.ABOUT -> AboutSettings(back)
     }
 }
@@ -62,6 +69,9 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
         item {
             SettingsGroup {
                 SettingsRow(Icons.Default.Palette, AppearanceColor, "Appearance", "${themeLabel(store.theme)} theme${if (store.pureBlack) " · black background" else ""} · navigation labels ${if (store.navLabels) "on" else "off"}", onClick = { onOpen(SettingsPage.APPEARANCE) }, chevron = true)
+                SettingsDivider()
+                val c = store.chart
+                SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Chart", "${c.line.label} line · ${ChartSettings.windowLabel(c.windowSeconds)} · ${c.heightDp} dp", onClick = { onOpen(SettingsPage.CHART) }, chevron = true)
             }
         }
         item {
@@ -178,6 +188,89 @@ private fun AppearanceSettings(store: LocationStore, onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
+    ScreenHeader("Chart", navigation = HeaderNavigation.back("Back to settings", onBack))
+    val c = store.chart
+    fun set(value: ChartSettings) = store.changeChart(value)
+    var choosing by remember { mutableStateOf<String?>(null) }
+    SettingsList {
+        item { SettingsNote("A live chart of a sensor's values shows in its controls, opened from a dashboard. Values are collected while the controls are open and are never saved.") }
+        item { PageSectionTitle("Line", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Line", c.line.label, onClick = { choosing = "line" }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Palette, ChartColorAccent, "Colour", c.color.label, onClick = { choosing = "color" }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Height, ChartColorAccent, "Height", "${c.heightDp} dp")
+                Slider(
+                    value = c.heightDp.toFloat(), onValueChange = { set(c.copy(heightDp = it.roundToInt())) },
+                    valueRange = ChartSettings.MIN_HEIGHT.toFloat()..ChartSettings.MAX_HEIGHT.toFloat(),
+                    steps = (ChartSettings.MAX_HEIGHT - ChartSettings.MIN_HEIGHT) / ChartSettings.HEIGHT_STEP - 1,
+                    modifier = Modifier.padding(start = ListTextInset, end = 16.dp, bottom = 8.dp),
+                )
+                SettingsDivider()
+                ChartSwitch(Icons.Default.FormatColorFill, "Area fill", "Fade colour under the line", c.fill) { set(c.copy(fill = it)) }
+            }
+        }
+        item { PageSectionTitle("Time window", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Schedule, ChartColorAccent, "Default window", ChartSettings.windowLabel(c.windowSeconds), onClick = { choosing = "window" }, chevron = true)
+                SettingsDivider()
+                ChartSwitch(Icons.Default.ViewWeek, "Window chips", "1m, 5m, 15m, 1h and All above the chart", c.windowChips) { set(c.copy(windowChips = it)) }
+            }
+        }
+        item { PageSectionTitle("Details", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                ChartSwitch(Icons.Default.GridOn, "Gridlines", "Horizontal lines behind the chart", c.grid) { set(c.copy(grid = it)) }
+                SettingsDivider()
+                ChartSwitch(Icons.Default.Straighten, "Axis labels", "Values on the left, start time and now below", c.axis) { set(c.copy(axis = it)) }
+                SettingsDivider()
+                ChartSwitch(Icons.Default.Functions, "Min / avg / max", "Of the values in the window", c.stats) { set(c.copy(stats = it)) }
+                SettingsDivider()
+                ChartSwitch(Icons.Default.TouchApp, "Drag to read value", "Touch the chart to see a value and its time", c.scrub) { set(c.copy(scrub = it)) }
+            }
+        }
+        if (c != ChartSettings()) item {
+            TextButton(onClick = { set(ChartSettings()) }) { Text("Reset to defaults") }
+        }
+    }
+    when (choosing) {
+        "line" -> ChoiceDialog("Line", ChartLine.entries.map { it to it.label }, c.line, { choosing = null }) { set(c.copy(line = it)) }
+        "color" -> ChoiceDialog("Colour", ChartColor.entries.map { it to it.label }, c.color, { choosing = null }) { set(c.copy(color = it)) }
+        "window" -> ChoiceDialog("Default window", ChartSettings.WINDOWS.map { it.first to ChartSettings.windowLabel(it.first) }, c.windowSeconds, { choosing = null }) { set(c.copy(windowSeconds = it)) }
+    }
+}
+
+@Composable
+private fun ChartSwitch(icon: ImageVector, title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingsRow(icon, ChartColorAccent, title, summary, onClick = { onChange(!checked) }) { Switch(checked = checked, onCheckedChange = onChange) }
+
+/** Single-choice dialog: picking an option saves it and closes. */
+@Composable
+private fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, selected: T, onDismiss: () -> Unit, onPick: (T) -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+        Column {
+            options.forEach { (value, label) ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = value == selected, role = Role.RadioButton, onClick = { onPick(value); onDismiss() }).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = value == selected, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)
 
 @Composable
 private fun AboutSettings(onBack: () -> Unit) {

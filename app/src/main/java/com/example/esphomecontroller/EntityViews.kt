@@ -347,12 +347,13 @@ fun EntityDetailRow(entity: Entity, session: ControlSession?, live: Entity?) {
  * All controls an entity advertises: used on the device page and in the dashboard's bottom sheet.
  */
 @Composable
-fun EntityControls(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier) {
-    EntityControlsColumn(entity, session, live, modifier)
+fun EntityControls(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, chart: ChartSettings? = null) {
+    EntityControlsColumn(entity, session, live, modifier, chart)
 }
 
+/** [chart] non-null draws a live chart under sensors (the controls sheet). */
 @Composable
-private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier) {
+private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier, chart: ChartSettings?) {
     val send = Sender(session, live, isCommandReady(session.isConnected, live) && !LocalEntityStyle.current.readOnly)
     val p = entity.platform
     run {
@@ -385,6 +386,7 @@ private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live:
                 is Platform.Fan -> FanControls(entity, p, send)
                 is Platform.Lock -> LockButtons(entity, p, send, includeOpen = true)
                 is Platform.Climate -> ClimateControls(entity, p, send)
+                is Platform.Sensor -> if (chart != null) SensorChartPanel(entity, p, chart)
                 else -> Unit
             }
         }
