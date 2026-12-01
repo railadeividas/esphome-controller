@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -75,7 +76,9 @@ import kotlin.math.roundToInt
  *
  * - The activity is edge to edge (MainActivity.enableEdgeToEdge, adjustResize). [AppScreen] applies insets once: the
  *   status bar on top, imePadding so the keyboard shrinks the page area, and the app's bottom bar pads itself for the
- *   system navigation bar and hides while typing.
+ *   system navigation bar and hides while typing. Wide windows (landscape, or at least 600 dp) use a navigation rail
+ *   on the left instead, padded for the left inset; pages stay inside the horizontal safe-drawing insets
+ *   ([LocalPageSideInsets]) while backgrounds such as the header tint still reach the screen edges.
  * - Pages reach the bottom of the screen; their scrolling lists run behind the system buttons and only the end of the
  *   content is kept clear, through [LocalPageBottomInset] ([pageContentPadding], [pageBottomPadding]). A page never pads
  *   its container for the navigation bar (that leaves an empty band).
@@ -92,6 +95,16 @@ import kotlin.math.roundToInt
  * reported by the phone. The keyboard is handled by the page area shrinking above it, so this never includes it.
  */
 val LocalPageBottomInset = compositionLocalOf { 0.dp }
+
+/**
+ * The horizontal insets [AppScreen] keeps a page's content inside (system buttons or camera cutout at the sides in
+ * landscape; zero where the navigation rail already covers that side). Content is laid out within them; only
+ * backgrounds that must reach the screen edge, like the [ScreenHeader] tint, extend past them.
+ */
+@Immutable
+data class PageSideInsets(val start: Dp = 0.dp, val end: Dp = 0.dp)
+
+val LocalPageSideInsets = compositionLocalOf { PageSideInsets() }
 
 /** Content padding for a page's lazy list: [bottom] of breathing room after the last item plus [LocalPageBottomInset]. */
 @Composable
@@ -215,6 +228,7 @@ fun AppBottomSheet(
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f * visible)).pointerInput(Unit) { detectTapGestures { close() } })
             Surface(
                 Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 24.dp).imePadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .widthIn(max = 640.dp).fillMaxWidth()
                     .onSizeChanged { height = it.height.toFloat() }
                     .offset { IntOffset(0, offset.value.coerceAtMost(if (height > 0f) height else 100_000f).roundToInt()) }

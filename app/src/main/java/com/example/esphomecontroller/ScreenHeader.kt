@@ -48,22 +48,25 @@ fun ScreenHeader(
     titleMenu: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // The header reaches past the page's 16 dp side padding: the bar spans the screen, icons sit 16 dp from its edges.
+    // The header reaches past the page's 16 dp side padding and the side insets (system buttons or camera cutout in
+    // landscape): the tint spans to the screen edges, while the title and icons stay inside the insets, 16 dp from them.
     // Its tone matches the bottom navigation bar and also fills the status bar area above it.
+    val sides = LocalPageSideInsets.current
     val barColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
     val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     // Every page's content starts the same distance below the header: this bottom padding plus AppScreen's 8 dp spacing.
     Column(
         Modifier
             .layout { measurable, constraints ->
-                val bleed = PagePadding.roundToPx()
-                val width = constraints.maxWidth + 2 * bleed
+                val bleedStart = (PagePadding + sides.start).roundToPx()
+                val bleedEnd = (PagePadding + sides.end).roundToPx()
+                val width = constraints.maxWidth + bleedStart + bleedEnd
                 val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
+                layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-bleedStart, 0) }
             }
             .drawBehind { drawRect(barColor, topLeft = Offset(0f, -statusBarHeight), size = Size(size.width, size.height + statusBarHeight)) },
     ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = sides.start + 4.dp, end = sides.end + 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         if (navigation != null) IconButton(onClick = navigation.onClick) { Icon(navigation.icon, contentDescription = navigation.description) }
         else Spacer(Modifier.width(PagePadding - 4.dp))
         Box(Modifier.weight(1f).padding(end = 4.dp)) {

@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -25,6 +27,22 @@ import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.flow.collectLatest
 
 private enum class Page { DASHBOARD, DEVICES, DISCOVER, SETTINGS }
+
+/** Width of the navigation rail on wide windows. */
+private val RailWidth = 76.dp
+
+/**
+ * Rail items spread over the rail's full height: equal space above, between and below them (like
+ * [Arrangement.SpaceEvenly]), but never less than 4 dp between items on short windows.
+ */
+private object RailArrangement : Arrangement.Vertical {
+    override val spacing = 4.dp
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val gap = maxOf(spacing.roundToPx(), (totalSize - sizes.sum()) / (sizes.size + 1))
+        var y = if (gap * (sizes.size + 1) + sizes.sum() <= totalSize) gap else 0
+        sizes.forEachIndexed { i, size -> outPositions[i] = y; y += size + gap }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,17 +100,45 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     MaterialTheme(colorScheme = colors) {
       CompositionLocalProvider(LocalOverlayHost provides overlays) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          Box(Modifier.fillMaxSize()) {
-            // Insets, applied once here (see LocalPageBottomInset): the status bar on top; the keyboard shrinks the page
-            // area (imePadding, with adjustResize in the manifest) so focused fields scroll into view; the bottom bar
-            // pads itself for the system navigation bar and hides while typing; when it is hidden, pages reach the screen
-            // bottom and their lists end above the system buttons through LocalPageBottomInset.
+          BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Insets, applied once here (see AGENTS.md › System bars, keyboard and windows):
+            // - the status bar on top; the keyboard shrinks the page area (imePadding, with adjustResize in the manifest);
+            // - wide windows (landscape, or at least 600 dp wide) use a navigation rail on the left instead of the bottom
+            //   bar; it pads itself for the left inset (camera cutout or system buttons on that side);
+            // - pages stay inside the horizontal safe-drawing insets (LocalPageSideInsets, so headers can still tint to the
+            //   screen edge) and keep their list ends above the system buttons through LocalPageBottomInset;
+            // - the bottom bar pads itself for the system navigation bar and hides while typing.
+            val wide = maxWidth >= 600.dp
             val imeVisible = WindowInsets.isImeVisible
-            val showBar = editing == null && !provisioning && !imeVisible
+            val navigating = editing == null && !provisioning
+            val showBar = !wide && navigating && !imeVisible
+            val showRail = wide && navigating
             val navBelowKeyboard = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
-            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              CompositionLocalProvider(LocalPageBottomInset provides if (showBar) 0.dp else navBelowKeyboard) {
-                Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+            val direction = LocalLayoutDirection.current
+            val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+            val sideInsets = PageSideInsets(start = if (showRail) 0.dp else sides.calculateStartPadding(direction), end = sides.calculateEndPadding(direction))
+            val destinations = listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.DISCOVER, "Discover", Icons.AutoMirrored.Filled.List), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings))
+            fun open(target: Page) { if (target == Page.DEVICES) selectedDevice = null; if (target == Page.SETTINGS) settingsPage = null; page = target }
+            Row(Modifier.fillMaxSize()) {
+              // Navigation rail: page background, reaching the screen edge; items inside the start inset, spread over the full
+              // height between the status bar and the bottom inset (gesture handle or keyboard).
+              if (showRail) Column(
+                  Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                      .width(RailWidth).padding(vertical = 8.dp).selectableGroup(),
+                  horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = RailArrangement,
+              ) {
+                  destinations.forEach { (target, label, icon) ->
+                      NavigationRailItem(
+                          selected = page == target, onClick = { open(target) },
+                          icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
+                          label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) } } else null,
+                          modifier = Modifier.width(RailWidth),
+                      )
+                  }
+              }
+            Column(Modifier.weight(1f).fillMaxHeight().statusBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              CompositionLocalProvider(LocalPageBottomInset provides if (showBar) 0.dp else navBelowKeyboard, LocalPageSideInsets provides sideInsets) {
+                Column(Modifier.weight(1f).padding(start = sideInsets.start + 16.dp, end = sideInsets.end + 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     val setup = editing
                     if (provisioning) ProvisionScreen(onDismiss = { provisioning = false }, onFinished = { provisioning = false; page = Page.DISCOVER; scan.start() })
                     else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
@@ -117,9 +163,9 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                 // A slimmer bar than Material's 80 dp NavigationBar: 64 dp with labels, 40 dp with icons only (the 32 dp indicator plus the same small gap).
                 if (showBar) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (store.navLabels) 64.dp else 40.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.DISCOVER, "Discover", Icons.AutoMirrored.Filled.List), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings)).forEach { (target, label, icon) ->
+                        destinations.forEach { (target, label, icon) ->
                             NavigationBarItem(
-                                selected = page == target, onClick = { if (target == Page.DEVICES) selectedDevice = null; if (target == Page.SETTINGS) settingsPage = null; page = target },
+                                selected = page == target, onClick = { open(target) },
                                 icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
                                 label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall) } } else null,
                             )
@@ -127,7 +173,8 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp))
+            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(bottom = if (showBar) 72.dp else 16.dp))
             overlays.Render()
           }
         }

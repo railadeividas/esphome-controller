@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.esphomecontroller.api.*
 import kotlinx.coroutines.delay
@@ -51,7 +51,6 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
     // Sections waiting for a device's entities (device templates, old Device sections) fill as soon as they are known.
     val knownEntities = store.devices.map { it.id to manager.entities(it.id).size }
     LaunchedEffect(knownEntities) { dashboards.fillPending({ id -> store.devices.any { it.id == id } }, { manager.entities(it) }) }
-    val autoColumns = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
 
     fun resolve(ref: ItemRef): Resolved {
         val device = store.devices.firstOrNull { it.id == ref.deviceId }
@@ -90,7 +89,8 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
             } else IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, contentDescription = "Edit dashboard") }
         }
 
-        val list: @Composable () -> Unit = {
+        val list: @Composable () -> Unit = { BoxWithConstraints(Modifier.fillMaxSize()) {
+            val autoColumns = autoTileColumns(maxWidth)
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap + GroupGap), contentPadding = pageContentPadding()) {
                 if (board.sections.isEmpty()) item {
                     Text(if (editing) "Add a section to start building this dashboard." else "This dashboard is empty. Tap the pencil to add sections.",
@@ -107,7 +107,7 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
                     OutlinedButton(onClick = { addingSection = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add section") }
                 }
             }
-        }
+        } }
         if (settings.pullToRefresh && !editing) {
             val scope = rememberCoroutineScope()
             var refreshing by remember { mutableStateOf(false) }
@@ -239,6 +239,11 @@ private fun SectionView(
         }
     }
 }
+
+/** Automatic tile columns for a page [width]: as many tiles of at least 140 dp as fit, from 2 (phones) up to 6. */
+fun autoTileColumns(width: Dp): Int = ((width + PageGap) / (MinTileWidth + PageGap)).toInt().coerceIn(2, 6)
+
+private val MinTileWidth = 140.dp
 
 /** Controls as tiles in [columns]; read-only values as a list card (or as tiles, per settings). */
 @Composable
