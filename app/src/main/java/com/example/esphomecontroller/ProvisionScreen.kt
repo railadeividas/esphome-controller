@@ -55,7 +55,7 @@ fun ProvisionScreen(onDismiss: () -> Unit, onFinished: () -> Unit) {
         navigation = HeaderNavigation.back("Back") { if (selected != null) selected = null else onDismiss() },
     )
     val device = selected
-    if (device != null && adapter != null) WifiForm(device, adapter, onFinished) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+    if (device != null && adapter != null) WifiForm(device, adapter, onFinished) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
         if (adapter != null) BluetoothSection(adapter, onSelect = { selected = it })
         else Text("This phone has no Bluetooth, so devices cannot be set up that way.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) QrSection(onFinished)
@@ -154,7 +154,7 @@ private fun WifiForm(device: ImprovDevice, adapter: BluetoothAdapter, onFinished
     val busy = status is ImprovStatus.Connecting || status is ImprovStatus.WaitingForAuthorization || status is ImprovStatus.Joining
     LaunchedEffect(status) { if (status is ImprovStatus.Done) onFinished() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
         Text("Enter the Wi-Fi network the device should join. The phone cannot read the password of a saved network, and the password is sent only to the device over Bluetooth.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(), label = { Text("Network name (SSID)") }, singleLine = true, enabled = !busy)
         OutlinedTextField(

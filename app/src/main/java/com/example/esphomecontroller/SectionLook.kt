@@ -231,7 +231,7 @@ private fun TitleIconDialog(selected: String?, tint: Color, onPick: (String?) ->
                 OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search ${if (all.isEmpty()) "" else "${everything.size} "}icons") },
                     leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth())
                 sectionIcon(selected)?.let { Text("Selected: ${it.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.heightIn(max = 380.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.heightIn(max = 380.dp)) { // insets: inside an AlertDialog
                     fun header(text: String) = item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     }

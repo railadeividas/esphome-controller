@@ -190,7 +190,7 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
             Text(entity.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             deviceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             when (p) {
-                is Platform.Light -> if (p.supportsBrightness && (entity.state as? EntityState.Light)?.brightness != null) BrightnessSlider(entity, send) else Caption(onOffText(entity))
+                is Platform.Light -> if (p.supportsBrightness) BrightnessSlider(entity, send) else Caption(onOffText(entity))
                 Platform.Switch -> Caption(onOffText(entity))
                 is Platform.Fan -> Caption(displayValue(entity) ?: onOffText(entity))
                 is Platform.Select -> SelectControl(entity, live, send)
@@ -327,15 +327,10 @@ fun EntityDetailRow(entity: Entity, session: ControlSession?, live: Entity?) {
 
 /**
  * All controls an entity advertises: used on the device page and in the dashboard's bottom sheet.
- * With [leadingIcon] the entity icon starts the row and secondary controls line up after it.
  */
 @Composable
-fun EntityControls(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, leadingIcon: Boolean = false) {
-    if (!leadingIcon) { EntityControlsColumn(entity, session, live, modifier); return }
-    Row(Modifier.fillMaxWidth().then(modifier)) {
-        EntityIcon(entity, Modifier.padding(top = 9.dp, end = 14.dp), size = 22.dp)
-        EntityControlsColumn(entity, session, live, Modifier.weight(1f))
-    }
+fun EntityControls(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier) {
+    EntityControlsColumn(entity, session, live, modifier)
 }
 
 @Composable
@@ -422,13 +417,14 @@ private fun PowerButton(entity: Entity, live: Entity?, send: Sender) {
  */
 @Composable
 private fun BrightnessSlider(entity: Entity, send: Sender, label: String? = null) {
-    val brightness = (entity.state as? EntityState.Light)?.brightness ?: return
+    val brightness = (entity.state as? EntityState.Light)?.brightness ?: 0f
     var slider by remember(entity.stableId, brightness) { mutableFloatStateOf(brightness.coerceIn(0f, 1f)) }
     val on = isOn(entity.state) == true
     val percent = if (LocalEntityStyle.current.brightnessPercent) "${Math.round(slider * 100)}%" else null
     Caption(when {
         label != null -> listOfNotNull(label, percent).joinToString(" · ")
         on -> listOfNotNull("On", percent).joinToString(" · ")
+        isOn(entity.state) == null -> onOffText(entity)
         else -> "Off"
     })
     Slider(value = slider, enabled = send.ready, onValueChange = { slider = it }, onValueChangeFinished = { send(Command.SetBrightness(slider)) }, modifier = Modifier.fillMaxWidth())
@@ -557,11 +553,11 @@ private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
             onChange = { x, y -> hue = x * COLOUR_PLANE_MAX_HUE; sat = y },
             onDone = { send(Command.SetRgb(rgbForHueSaturation(hue, sat))) })
     }
-    if (p.supportsBrightness && s?.brightness != null) {
+    if (p.supportsBrightness) {
         Spacer(Modifier.height(12.dp))
         Caption("Brightness")
         Spacer(Modifier.height(6.dp))
-        GradientBrightness(entity, s.brightness, Color(current.red, current.green, current.blue), send)
+        GradientBrightness(entity, s?.brightness ?: 0f, MaterialTheme.colorScheme.primary, send)
     }
     if (p.effects.isNotEmpty()) LabeledRow("Effect") { OptionDropdown(s?.effect ?: "None", listOf("None") + p.effects, send.ready) { send(Command.SetEffect(it)) } }
 }
@@ -571,20 +567,23 @@ private const val COLOUR_PLANE_MAX_HUE = 359f
 
 /** A box that reports touches as fractions (0–1) of its size while pressed and calls [onDone] on release. */
 @Composable
-private fun DragBox(modifier: Modifier, enabled: Boolean, onChange: (Float, Float) -> Unit, onDone: () -> Unit, content: @Composable BoxWithConstraintsScope.() -> Unit) {
+private fun DragBox(modifier: Modifier, enabled: Boolean, inset: Dp = 0.dp, onChange: (Float, Float) -> Unit, onDone: () -> Unit, content: @Composable BoxWithConstraintsScope.() -> Unit) {
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
     BoxWithConstraints(
         modifier.pointerInput(enabled) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
+                val i = inset.toPx()
+                fun fx(v: Float) = if (size.width > 2 * i) ((v - i) / (size.width - 2 * i)).coerceIn(0f, 1f) else 0.5f
+                fun fy(v: Float) = if (size.height > 2 * i) ((v - i) / (size.height - 2 * i)).coerceIn(0f, 1f) else 0.5f
                 val down = awaitFirstDown()
-                change((down.position.x / size.width).coerceIn(0f, 1f), (down.position.y / size.height).coerceIn(0f, 1f))
+                change(fx(down.position.x), fy(down.position.y))
                 down.consume()
                 while (true) {
                     val c = awaitPointerEvent().changes.firstOrNull() ?: break
                     if (!c.pressed) break
-                    change((c.position.x / size.width).coerceIn(0f, 1f), (c.position.y / size.height).coerceIn(0f, 1f))
+                    change(fx(c.position.x), fy(c.position.y))
                     c.consume()
                 }
                 done()
@@ -599,12 +598,12 @@ private fun PickerSurface(
     shape: androidx.compose.ui.graphics.Shape, brush: Brush, overlay: Brush?, fx: Float, fy: Float, colour: Rgb, thumb: Dp, enabled: Boolean,
     label: String, onChange: (Float, Float) -> Unit, onDone: () -> Unit,
 ) {
-    DragBox(Modifier.fillMaxWidth().height(110.dp), enabled, onChange, onDone) {
+    DragBox(Modifier.fillMaxWidth().height(110.dp), enabled, thumb / 2, onChange, onDone) {
         Box(Modifier.fillMaxSize().clip(shape).background(brush).then(if (overlay != null) Modifier.background(overlay) else Modifier))
         Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.45f), modifier = Modifier.padding(8.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
         }
-        PickerThumb(Modifier.offset(x = maxWidth * fx - thumb / 2, y = maxHeight * fy - thumb / 2), thumb, Color(colour.red, colour.green, colour.blue))
+        PickerThumb(Modifier.offset(x = (maxWidth - thumb) * fx, y = (maxHeight - thumb) * fy), thumb, Color(colour.red, colour.green, colour.blue))
     }
 }
 
@@ -618,7 +617,7 @@ private fun PickerThumb(modifier: Modifier, size: Dp, colour: Color) {
 private fun GradientBrightness(entity: Entity, brightness: Float, colour: Color, send: Sender) {
     var value by remember(entity.stableId, brightness) { mutableFloatStateOf(brightness.coerceIn(0f, 1f)) }
     val thumb = 22.dp
-    DragBox(Modifier.fillMaxWidth().height(44.dp), send.ready, { x, _ -> value = x.coerceAtLeast(0.01f) }, { send(Command.SetBrightness(value)) }) {
+    DragBox(Modifier.fillMaxWidth().height(44.dp), send.ready, thumb / 2, { x, _ -> value = x.coerceAtLeast(0.01f) }, { send(Command.SetBrightness(value)) }) {
         Box(
             Modifier.fillMaxSize().clip(ButtonDefaults.shape)
                 .background(Brush.horizontalGradient(listOf(Color(0xFF1B1B1F), colour))),

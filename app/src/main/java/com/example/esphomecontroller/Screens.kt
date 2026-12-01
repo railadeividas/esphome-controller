@@ -83,7 +83,7 @@ fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevic
     }
     // The spinner and the list show progress and results; only explain failures.
     if (!scan.scanning) scan.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
         if (available.isEmpty() && !scan.scanning && !scan.finished) item {
             Text("Tap Refresh to search for devices on this network.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -140,7 +140,7 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
         refreshing = true; manager.reconnectNow(store.devices.map { it.id }, scan = true)
         scope.launch { delay(1200); refreshing = false }
     }) {
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
         items(store.devices, key = { it.id }) { d ->
             val session = manager.sessions[d.id]
             val setupError = manager.setupErrors[d.id]
@@ -178,7 +178,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
         IconButton(onClick = { showLogs = true }) { Icon(Icons.AutoMirrored.Filled.Article, contentDescription = "Device logs") }
         IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edit device") }
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
         item {
             Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +236,7 @@ private fun LazyListScope.entitySection(title: String, entities: List<Entity>, s
         Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
             entities.forEachIndexed { i, entity ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                EntityControls(entity, session, live.firstOrNull { sameEntity(it, entity) }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), leadingIcon = true)
+                EntityControls(entity, session, live.firstOrNull { sameEntity(it, entity) }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
     }

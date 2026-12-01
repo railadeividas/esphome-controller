@@ -90,7 +90,7 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
         }
 
         val list: @Composable () -> Unit = {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap + GroupGap), contentPadding = PaddingValues(bottom = 20.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap + GroupGap), contentPadding = pageContentPadding()) {
                 if (board.sections.isEmpty()) item {
                     Text(if (editing) "Add a section to start building this dashboard." else "This dashboard is empty. Tap the pencil to add sections.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -241,7 +241,7 @@ private fun TilesAndReadings(items: List<Resolved>, settings: DashboardSettings,
         tiles.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(PageGap)) {
                 row.forEach { r ->
-                    val m = Modifier.weight(1f).fillMaxHeight().alpha(if (settings.dimOffline && r.session.isOffline) 0.5f else 1f)
+                    val m = Modifier.weight(1f).fillMaxHeight().alpha(if (settings.dimOffline && !r.session.isConnected) 0.5f else 1f)
                     val toolsFor: (@Composable () -> Unit)? = if (editing && itemTools != null) { { itemTools(r) } } else null
                     if (!r.available) UnavailableTile(r, m, toolsFor, compact)
                     else if (compact) CompactTile(r.entity!!, r.session, r.live, m,
@@ -268,7 +268,7 @@ private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing
         Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
             items.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Box(Modifier.alpha(if (settings.dimOffline && r.session.isOffline) 0.5f else 1f)) {
+                Box(Modifier.alpha(if (settings.dimOffline && !r.session.isConnected) 0.5f else 1f)) {
                     val label = if (showDevice) r.device?.name else null
                     val entity = r.entity
                     when {
@@ -326,8 +326,7 @@ private fun EntitySheet(
     store: LocationStore, manager: ConnectionManager, device: LocationStore.Device, entity: Entity, session: ControlSession?, live: Entity?,
     onOpenDevice: ((String) -> Unit)?, onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+    AppBottomSheet(onDismiss, Modifier.padding(bottom = 16.dp)) {
             val setupError = manager.setupErrors[device.id]
             AppListRow(
                 device.name,
@@ -336,10 +335,8 @@ private fun EntitySheet(
                 onClick = onOpenDevice?.let { { it(device.id) } }, chevron = onOpenDevice != null, summaryIsError = setupError != null,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp), leadingIcon = true)
-            if (!session.isConnected) Text("Controls are available when the device is connected.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp))
         }
-    }
 }
 
 /**

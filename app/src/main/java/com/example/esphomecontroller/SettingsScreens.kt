@@ -213,7 +213,7 @@ private fun AboutSettings(onBack: () -> Unit) {
 
 @Composable
 private fun SettingsList(content: LazyListScope.() -> Unit) =
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = PaddingValues(bottom = 20.dp), content = content)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding(), content = content)
 
 /** A rounded card holding related rows, separated by inset dividers. */
 @Composable

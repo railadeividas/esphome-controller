@@ -167,7 +167,7 @@ fun DeviceSetupScreen(
     ) {
         TextButton(enabled = !busy, onClick = ::save) { Text(if (isNew) "Add" else "Save") }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
 
         discovered?.let { d ->
             Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {

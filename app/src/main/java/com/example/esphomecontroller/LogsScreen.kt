@@ -152,7 +152,7 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: (
                 when { source.isNotEmpty() -> "No lines match the filters."; session.isConnected -> "Waiting for log messages…"; else -> "Logs appear once the device is connected." },
                 Modifier.align(Alignment.Center).padding(24.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = pageContentPadding(top = 8.dp, bottom = 8.dp)) {
                 items(visible, key = { it.seq }) { line ->
                     LogRow(line, onTap = { line.tag?.let { t -> tag = if (tag == t) null else t } }, onLongPress = {
                         clipboard.setText(AnnotatedString(line.export()))

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 private enum class Page { DASHBOARD, DEVICES, DISCOVER, SETTINGS }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<String, DiscoveredDevice>, scan: ScanControls) {
     val activity = LocalContext.current as ComponentActivity
@@ -77,10 +78,20 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
         }
     }
 
+    val overlays = remember { OverlayHost() }
     MaterialTheme(colorScheme = colors) {
+      CompositionLocalProvider(LocalOverlayHost provides overlays) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Insets, applied once here (see LocalPageBottomInset): the status bar on top; the keyboard shrinks the page
+            // area (imePadding, with adjustResize in the manifest) so focused fields scroll into view; the bottom bar
+            // pads itself for the system navigation bar and hides while typing; when it is hidden, pages reach the screen
+            // bottom and their lists end above the system buttons through LocalPageBottomInset.
+            val imeVisible = WindowInsets.isImeVisible
+            val showBar = editing == null && !provisioning && !imeVisible
+            val navBelowKeyboard = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              CompositionLocalProvider(LocalPageBottomInset provides if (showBar) 0.dp else navBelowKeyboard) {
                 Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     val setup = editing
                     if (provisioning) ProvisionScreen(onDismiss = { provisioning = false }, onFinished = { provisioning = false; page = Page.DISCOVER; scan.start() })
@@ -102,8 +113,9 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         Page.SETTINGS -> SettingsScreen(store, dashboards, manager, settingsPage, onOpen = { settingsPage = it })
                     }
                 }
+              }
                 // A slimmer bar than Material's 80 dp NavigationBar: 64 dp with labels, 40 dp with icons only (the 32 dp indicator plus the same small gap).
-                if (editing == null && !provisioning) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
+                if (showBar) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (store.navLabels) 64.dp else 40.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                         listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.DISCOVER, "Discover", Icons.AutoMirrored.Filled.List), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings)).forEach { (target, label, icon) ->
                             NavigationBarItem(
@@ -116,8 +128,10 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp))
+            overlays.Render()
           }
         }
+      }
         removeId?.let { id ->
             AlertDialog(
                 onDismissRequest = { removeId = null }, title = { Text("Remove device?") }, text = { Text("The device and its saved keys will be removed from the app.") },

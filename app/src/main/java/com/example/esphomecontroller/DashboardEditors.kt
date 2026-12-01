@@ -43,7 +43,7 @@ fun NewDashboardDialog(store: LocationStore, onDismiss: () -> Unit, onCreate: (S
         onDismissRequest = onDismiss,
         title = { Text("New dashboard") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) { // insets: inside an AlertDialog
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Text("Start from", style = MaterialTheme.typography.titleSmall)
@@ -74,7 +74,7 @@ fun SectionDialog(existing: Section?, store: LocationStore, onDismiss: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Add section" else "Edit section") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) { // insets: inside an AlertDialog
                 if (existing == null) {
                     Text("Type", style = MaterialTheme.typography.titleSmall)
                     SectionType.entries.forEach { t -> RadioRow(type == t, t.label, t.description) { type = t } }
@@ -114,9 +114,7 @@ fun SectionDialog(existing: Section?, store: LocationStore, onDismiss: () -> Uni
 fun EntityPicker(store: LocationStore, manager: ConnectionManager, selected: List<ItemRef>, onDismiss: () -> Unit, onDone: (List<ItemRef>) -> Unit) {
     var chosen by remember { mutableStateOf(selected) }
     var query by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FullScreenDialog(onDismiss, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Choose entities", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -124,7 +122,7 @@ fun EntityPicker(store: LocationStore, manager: ConnectionManager, selected: Lis
                 }
                 OutlinedTextField(query, { query = it }, label = { Text("Search") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) }, modifier = Modifier.fillMaxWidth())
                 if (store.devices.isEmpty()) Text("Add devices first; entities appear once a device has connected.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.weight(1f)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = pageContentPadding(bottom = 16.dp)) {
                     store.devices.forEach { d ->
                         val entities = manager.entities(d.id).filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || d.name.contains(query, ignoreCase = true) }
                         if (entities.isEmpty()) return@forEach
@@ -145,8 +143,6 @@ fun EntityPicker(store: LocationStore, manager: ConnectionManager, selected: Lis
                         }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -191,8 +187,11 @@ fun DashboardSettingsSheet(board: Dashboard, dashboards: DashboardStore, onDismi
     var description by remember(board.id) { mutableStateOf(board.description) }
     val s = board.settings
     fun set(change: DashboardSettings) = dashboards.updateSettings(board.id, change)
-    ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = { dashboards.rename(board.id, name); dashboards.setDescription(board.id, description); onDismiss() }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    AppBottomSheet(
+        onDismiss = { dashboards.rename(board.id, name); dashboards.setDescription(board.id, description); onDismiss() },
+        modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
             Text("Dashboard settings", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(description, { description = it }, label = { Text("Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -211,6 +210,5 @@ fun DashboardSettingsSheet(board: Dashboard, dashboards: DashboardStore, onDismi
             SwitchRow("Dim offline devices", "With when they were last seen", s.dimOffline) { set(s.copy(dimOffline = it)) }
             SwitchRow("Errors as snackbars", "Otherwise shown under the section", s.snackbarErrors) { set(s.copy(snackbarErrors = it)) }
             SwitchRow("Pull to refresh", "Pull down to reconnect this dashboard's devices", s.pullToRefresh) { set(s.copy(pullToRefresh = it)) }
-        }
     }
 }
