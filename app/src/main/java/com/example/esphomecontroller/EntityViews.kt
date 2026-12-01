@@ -214,15 +214,10 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 EntityIcon(entity, Modifier.onGlow(shownOn, TileIconSize + 12.dp), size = TileIconSize)
-                // In edit mode the tools replace the power button or value, so they never cover them.
+                // In edit mode the tools replace the value, so they never cover it.
                 if (overlay != null) {
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.layoutHeight(TileIconSize).offset(x = (48.dp - TileIconSize) / 2)) { overlay() }
-                } else if (p.isToggle) {
-                    Spacer(Modifier.weight(1f))
-                    // Laid out at icon height and overhanging the row, so toggle tiles line up with tiles without a button;
-                    // shifted right by the same overhang so the gap to the card's right edge matches the gap above it.
-                    Box(Modifier.layoutHeight(TileIconSize).offset(x = (48.dp - TileIconSize) / 2)) { PowerButton(entity, live, send) }
                 } else if (p.showsValue) {
                     Spacer(Modifier.width(8.dp))
                     Text(displayValue(entity) ?: "—", textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -482,21 +477,6 @@ private fun Modifier.layoutHeight(height: Dp) = layout { measurable, constraints
     val placeable = measurable.measure(constraints.copy(minHeight = 0))
     val h = height.roundToPx()
     layout(placeable.width, h) { placeable.place(0, (h - placeable.height) / 2) }
-}
-
-@Composable
-private fun PowerButton(entity: Entity, live: Entity?, send: Sender) {
-    val on = isOn(entity.state) == true
-    FilledTonalIconButton(
-        enabled = send.ready,
-        onClick = { send(Command.SetOn(isOn(live?.state) != true)) },
-        colors = LocalAppColors.current.let { c ->
-            IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (on) c.primary else c.powerOff, contentColor = if (on) c.onPrimary else c.powerOffIcon,
-                disabledContainerColor = if (on) c.primary.copy(alpha = 0.5f) else c.powerOff, disabledContentColor = if (on) c.onPrimary else c.powerOffIcon,
-            )
-        },
-    ) { Icon(Icons.Default.PowerSettingsNew, contentDescription = if (on) "Turn ${entity.name} off" else "Turn ${entity.name} on") }
 }
 
 /**
