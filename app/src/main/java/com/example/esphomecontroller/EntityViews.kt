@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
@@ -300,6 +302,7 @@ private fun compactState(entity: Entity, brightnessPercent: Boolean): String {
 @Composable
 fun ReadOnlyRow(entity: Entity, deviceLabel: String? = null, gestures: ItemGestures? = null, trailing: (@Composable () -> Unit)? = null) {
     // Nothing here can be switched, so Toggle opens the controls (ItemAction.forEntity).
+    ValueWidthLimit {
     Row(Modifier.fillMaxWidth().itemGestures(gestures, entity.platform, ripple = true) {}.padding(vertical = 10.dp),verticalAlignment = Alignment.CenterVertically) {
         EntityIcon(entity, size = 22.dp)
         Spacer(Modifier.width(12.dp))
@@ -307,9 +310,19 @@ fun ReadOnlyRow(entity: Entity, deviceLabel: String? = null, gestures: ItemGestu
             Text(entity.name, style = MaterialTheme.typography.bodyMedium)
             deviceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Text(displayValue(entity) ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.padding(start = 12.dp))
+        // At most half the row (LocalRowValueMax) and one line, so a long text value never squeezes the name.
+        Text(displayValue(entity) ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = LocalRowValueMax.current))
         trailing?.invoke()
     }
+    }
+}
+
+/** Widest a value may be in a list row: half the row, so long text values end in "…" and never squeeze the name. */
+private val LocalRowValueMax = compositionLocalOf { Dp.Infinity }
+
+@Composable
+private fun ValueWidthLimit(content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    CompositionLocalProvider(LocalRowValueMax provides maxWidth / 2) { content() }
 }
 
 /**
@@ -326,6 +339,7 @@ fun CompactControlRow(entity: Entity, session: ControlSession?, live: Entity?, d
     val p = entity.platform
     // One handler for tap and long-press, so a long-press never also toggles.
     val click = Modifier.itemGestures(gestures, p, ripple = true) { send(Command.SetOn(isOn(live?.state) != true)) }
+    ValueWidthLimit {
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 44.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         EntityIcon(entity, size = 22.dp)
         Spacer(Modifier.width(12.dp))
@@ -344,9 +358,11 @@ fun CompactControlRow(entity: Entity, session: ControlSession?, live: Entity?, d
             is Platform.Select -> SelectControl(entity, live, send)
             Platform.Button -> PressButton(entity, send)
             is Platform.Unsupported -> UnsupportedCaption(p)
-            else -> Text(displayValue(entity) ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.padding(start = 12.dp))
+            // At most half the row (LocalRowValueMax) and one line, so a long text value never squeezes the name.
+            else -> Text(displayValue(entity) ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = LocalRowValueMax.current))
         }
     }
+}
 }
 
 /** Device page row: name on the left, value or main control on the right, secondary controls below. */
@@ -363,6 +379,41 @@ fun EntityControls(entity: Entity, session: ControlSession?, live: Entity?, modi
     EntityControlsColumn(entity, session, live, modifier, chart)
 }
 
+/**
+ * Name with its value on the right when both fit on one line; otherwise the value moves to its own line under the
+ * name (long text values such as firmware strings), wrapping there instead of squeezing the name.
+ */
+@Composable
+private fun NameAndValue(name: String, value: String, valueColor: Color) {
+    val style = MaterialTheme.typography.bodyLarge
+    Layout(
+        content = {
+            Text(name, style = style)
+            Text(value, style = style, color = valueColor)
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+    ) { measurables, constraints ->
+        val (nameM, valueM) = measurables
+        val width = constraints.maxWidth
+        val gap = 12.dp.roundToPx()
+        val minHeight = constraints.minHeight
+        val valueWidth = valueM.maxIntrinsicWidth(Int.MAX_VALUE)
+        val nameWidth = nameM.maxIntrinsicWidth(Int.MAX_VALUE)
+        if (nameWidth + gap + valueWidth <= width) {
+            val n = nameM.measure(Constraints(maxWidth = width - gap - valueWidth))
+            val v = valueM.measure(Constraints(maxWidth = valueWidth))
+            val h = maxOf(minHeight, n.height, v.height)
+            layout(width, h) { n.place(0, (h - n.height) / 2); v.place(width - v.width, (h - v.height) / 2) }
+        } else {
+            val n = nameM.measure(Constraints(maxWidth = width))
+            val v = valueM.measure(Constraints(maxWidth = width))
+            val top = 8.dp.roundToPx()
+            val h = maxOf(minHeight, top + n.height + 2.dp.roundToPx() + v.height)
+            layout(width, h) { n.place(0, top); v.place(0, top + n.height + 2.dp.roundToPx()) }
+        }
+    }
+}
+
 /** [chart] non-null draws a live chart under sensors (the controls sheet). */
 @Composable
 private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier, chart: ChartSettings?) {
@@ -370,20 +421,17 @@ private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live:
     val p = entity.platform
     run {
         Column(Modifier.fillMaxWidth().then(modifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            val control = p is Platform.Light || p == Platform.Switch || p is Platform.Fan || p is Platform.Select || p == Platform.Button || p is Platform.Unsupported || p is Platform.Number
+            // Read-only value: same size as the name, in the accent colour in the controls sheet (like the chart line).
+            if (!control) NameAndValue(entity.name, displayValue(entity) ?: "—", if (chart != null) MaterialTheme.colorScheme.primary else Color.Unspecified)
+            else Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(entity.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 when (p) {
                     is Platform.Light, Platform.Switch, is Platform.Fan -> Switch(checked = isOn(entity.state) == true, enabled = send.ready, onCheckedChange = { send(Command.SetOn(it)) })
                     is Platform.Select -> SelectControl(entity, live, send)
                     Platform.Button -> PressButton(entity, send)
                     is Platform.Unsupported -> UnsupportedCaption(p)
-                    is Platform.Number -> Unit
-                    // In the controls sheet (with a chart) the value stands out in the accent colour, like the chart line.
-                    else -> Text(
-                        displayValue(entity) ?: "—", Modifier.weight(1f).padding(start = 12.dp), textAlign = TextAlign.End,
-                        style = if (chart != null) MaterialTheme.typography.titleLarge else LocalTextStyle.current,
-                        color = if (chart != null) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                    )
+                    else -> Unit
                 }
             }
             when (p) {
