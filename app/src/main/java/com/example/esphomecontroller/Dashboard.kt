@@ -2,6 +2,7 @@ package com.example.esphomecontroller
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,8 +46,8 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
     var addingSection by remember(board.id) { mutableStateOf(false) }
     var editingSection by remember(board.id) { mutableStateOf<Section?>(null) }
     var picking by remember(board.id) { mutableStateOf<Section?>(null) }
-    // The entity whose controls sheet is open, and whether its device row links to the device page.
-    var sheet by remember(board.id) { mutableStateOf<Pair<ItemRef, Boolean>?>(null) }
+    // The entity whose controls sheet is open.
+    var sheet by remember(board.id) { mutableStateOf<ItemRef?>(null) }
     // Sections waiting for a device's entities (device templates, old Device sections) fill as soon as they are known.
     val knownEntities = store.devices.map { it.id to manager.entities(it.id).size }
     LaunchedEffect(knownEntities) { dashboards.fillPending({ id -> store.devices.any { it.id == id } }, { manager.entities(it) }) }
@@ -59,7 +60,7 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
         return Resolved(ref, device, entity, session, entity?.let { e -> session?.entities?.firstOrNull { sameEntity(it, e) } })
     }
 
-    CompositionLocalProvider(LocalEntityStyle provides EntityStyle(settings.brightnessPercent, tapToToggle = false, pendingSpinner = settings.pendingSpinner, readOnly = editing)) {
+    CompositionLocalProvider(LocalEntityStyle provides EntityStyle(settings.brightnessPercent, pendingSpinner = settings.pendingSpinner, readOnly = editing)) {
         // Top bar: dashboard switcher, edit and settings.
         ScreenHeader(
             title = board.name,
@@ -97,7 +98,8 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
                 }
                 items(board.sections, key = { it.id }) { section ->
                     SectionView(
-                        section, board, store, dashboards, manager, settings, section.columns.takeIf { it > 0 } ?: autoColumns, editing, ::resolve, { sheet = it to section.deviceLink },
+                        section, board, store, dashboards, manager, settings, section.columns.takeIf { it > 0 } ?: autoColumns, editing, ::resolve,
+                        openControls = { sheet = it }, openDevice = onOpenDevice,
                         onEdit = { editingSection = section }, onPick = { picking = section },
                     )
                 }
@@ -115,19 +117,19 @@ fun DashboardScreen(store: LocationStore, dashboards: DashboardStore, manager: C
             }) { list() }
         } else list()
 
-        sheet?.let { (ref, deviceLink) ->
+        sheet?.let { ref ->
             val r = resolve(ref)
-            if (r.available) EntitySheet(store, manager, r.device!!, r.entity!!, r.session, r.live, onOpenDevice = if (deviceLink) { id -> sheet = null; onOpenDevice(id) } else null) { sheet = null }
+            if (r.available) EntitySheet(store, manager, r.device!!, r.entity!!, r.session, r.live, onOpenDevice = { id -> sheet = null; onOpenDevice(id) }) { sheet = null }
         }
     }
 
     if (showSettings) DashboardSettingsSheet(board, dashboards, onDismiss = { showSettings = false })
-    if (addingSection) SectionDialog(null, store, onDismiss = { addingSection = false }) { section ->
+    if (addingSection) SectionDialog(null, store, settings, onDismiss = { addingSection = false }) { section ->
         addingSection = false
         dashboards.addSection(board.id, section)
         if (section.hasChosenItems) picking = section
     }
-    editingSection?.let { s -> SectionDialog(s, store, onDismiss = { editingSection = null }) { dashboards.updateSection(board.id, it); editingSection = null } }
+    editingSection?.let { s -> SectionDialog(s, store, settings, onDismiss = { editingSection = null }) { dashboards.updateSection(board.id, it); editingSection = null } }
     picking?.let { s ->
         val current = board.sections.firstOrNull { it.id == s.id } ?: s
         EntityPicker(store, manager, current.items, onDismiss = { picking = null }) { refs -> dashboards.setItems(board.id, s.id, refs); picking = null }
@@ -158,11 +160,15 @@ private fun summaryText(board: Dashboard, store: LocationStore, manager: Connect
 @Composable
 private fun SectionView(
     section: Section, board: Dashboard, store: LocationStore, dashboards: DashboardStore, manager: ConnectionManager, settings: DashboardSettings,
-    columns: Int, editing: Boolean, resolve: (ItemRef) -> Resolved, open: (ItemRef) -> Unit, onEdit: () -> Unit, onPick: () -> Unit,
+    columns: Int, editing: Boolean, resolve: (ItemRef) -> Resolved, openControls: (ItemRef) -> Unit, openDevice: (String) -> Unit,
+    onEdit: () -> Unit, onPick: () -> Unit,
 ) {
     val pendingDevice = section.pendingDeviceId?.let { id -> store.devices.firstOrNull { it.id == id } }
     val collapsed = section.collapsible && section.collapsed && !editing
-    val onOpen: ((ItemRef) -> Unit)? = if (editing || section.tapAction == TapAction.NONE) null else open
+    // Tap and long-press follow the section's overrides or the dashboard; edit mode ignores touches on items.
+    val tap = section.tapAction(settings)
+    val longPress = section.longPressAction(settings)
+    val gestures: ((ItemRef) -> ItemGestures)? = if (editing) null else { ref -> ItemGestures(tap, longPress, { openControls(ref) }, { openDevice(ref.deviceId) }) }
     val items: List<Resolved> = when (section.type) {
         SectionType.TILES, SectionType.LIST, SectionType.COMPACT -> section.items.map(resolve)
         SectionType.HEADING -> emptyList()
@@ -185,10 +191,12 @@ private fun SectionView(
             Column(Modifier.weight(1f)) {
                 val title = section.title
                 val icon = sectionIcon(section.icon)
-                if (title.isNotBlank() || icon != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                val badge = editing && section.hasEntities && section.overridesActions
+                if (title.isNotBlank() || icon != null || badge) Row(verticalAlignment = Alignment.CenterVertically) {
                     val color = section.titleColorValue()
                     icon?.let { MdiGlyph(it, section.titleSizeOrDefault.iconSize(), Modifier.padding(end = 8.dp), tint = color) }
-                    if (title.isNotBlank()) Text(title, style = section.titleSizeOrDefault.textStyle(), color = color)
+                    if (title.isNotBlank()) Text(title, style = section.titleSizeOrDefault.textStyle(), color = color, modifier = Modifier.weight(1f, fill = false))
+                    if (badge) OverridesBadge(Modifier.padding(start = if (title.isNotBlank() || icon != null) 8.dp else 0.dp))
                 }
                 if (section.text.isNotBlank()) Text(section.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -209,7 +217,7 @@ private fun SectionView(
                 }
             } }
         }
-        if (!collapsed) CompositionLocalProvider(LocalEntityStyle provides LocalEntityStyle.current.copy(tapToToggle = section.tapAction == TapAction.TOGGLE && !editing)) {
+        if (!collapsed) {
             when (section.type) {
                 SectionType.HEADING -> Unit
                 SectionType.TILES, SectionType.LIST, SectionType.COMPACT -> {
@@ -218,8 +226,8 @@ private fun SectionView(
                         editing -> "No entities yet."
                         else -> "—"
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (section.type != SectionType.LIST) TilesAndReadings(items, settings, columns, section.readingsAsList, editing, section.showDeviceNames, onOpen, tools, compact = section.type == SectionType.COMPACT)
-                    else ListCard(items, settings, editing, section.showDeviceNames, onOpen, tools)
+                    if (section.type != SectionType.LIST) TilesAndReadings(items, settings, columns, section.readingsAsList, editing, section.showDeviceNames, gestures, tools, compact = section.type == SectionType.COMPACT)
+                    else ListCard(items, settings, editing, section.showDeviceNames, gestures, tools)
                     if (editing) TextButton(onClick = onPick) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add or remove entities") }
                 }
             }
@@ -234,7 +242,7 @@ private fun SectionView(
 
 /** Controls as tiles in [columns]; read-only values as a list card (or as tiles, per settings). */
 @Composable
-private fun TilesAndReadings(items: List<Resolved>, settings: DashboardSettings, columns: Int, asList: Boolean, editing: Boolean, showDevice: Boolean, open: ((ItemRef) -> Unit)?, itemTools: (@Composable (Resolved) -> Unit)?, compact: Boolean = false) {
+private fun TilesAndReadings(items: List<Resolved>, settings: DashboardSettings, columns: Int, asList: Boolean, editing: Boolean, showDevice: Boolean, gestures: ((ItemRef) -> ItemGestures)?, itemTools: (@Composable (Resolved) -> Unit)?, compact: Boolean = false) {
     val tiles = items.filter { !asList || it.entity == null || !it.entity.platform.isReadOnly }
     val readings = if (asList) items.filter { it.entity?.platform?.isReadOnly == true } else emptyList()
     Column(verticalArrangement = Arrangement.spacedBy(PageGap)) {
@@ -246,23 +254,23 @@ private fun TilesAndReadings(items: List<Resolved>, settings: DashboardSettings,
                     if (!r.available) UnavailableTile(r, m, toolsFor, compact)
                     else if (compact) CompactTile(r.entity!!, r.session, r.live, m,
                         deviceLabel = if (showDevice) r.device!!.name else null,
-                        onOpen = open?.let { o -> { o(r.ref) } },
+                        gestures = gestures?.invoke(r.ref),
                         overlay = toolsFor?.let { t -> { Box(Modifier.align(Alignment.CenterEnd)) { t() } } })
                     else EntityTile(r.entity!!, r.session, r.live, m,
                         deviceLabel = if (showDevice) r.device!!.name else null,
-                        onOpen = open?.let { o -> { o(r.ref) } },
+                        gestures = gestures?.invoke(r.ref),
                         overlay = toolsFor?.let { t -> { Box(Modifier.align(Alignment.TopEnd)) { t() } } })
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        if (readings.isNotEmpty()) ListCard(readings, settings, editing, showDevice, open, itemTools)
+        if (readings.isNotEmpty()) ListCard(readings, settings, editing, showDevice, gestures, itemTools)
     }
 }
 
 /** One card of compact rows: read-only values or the main control on the right (a plain row while editing). */
 @Composable
-private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing: Boolean, showDevice: Boolean, open: ((ItemRef) -> Unit)?, itemTools: (@Composable (Resolved) -> Unit)?) {
+private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing: Boolean, showDevice: Boolean, gestures: ((ItemRef) -> ItemGestures)?, itemTools: (@Composable (Resolved) -> Unit)?) {
     if (items.isEmpty()) return
     Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
@@ -278,12 +286,12 @@ private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing
                         }
                         entity.platform.isReadOnly || editing -> ReadOnlyRow(
                             entity, deviceLabel = label,
-                            onOpen = open?.let { o -> { o(r.ref) } },
+                            gestures = gestures?.invoke(r.ref),
                             trailing = if (editing && itemTools != null) { { itemTools(r) } } else null,
                         )
                         else -> CompactControlRow(
                             entity, r.session, r.live, deviceLabel = label,
-                            onOpen = open?.let { o -> { o(r.ref) } },
+                            gestures = gestures?.invoke(r.ref),
                         )
                     }
                 }
@@ -315,16 +323,23 @@ private fun ItemTools(onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit
     }
 }
 
+/** Edit-mode mark on a section header whose tap or long-press action differs from the dashboard's. */
+@Composable
+private fun OverridesBadge(modifier: Modifier = Modifier) {
+    Surface(modifier, shape = CircleShape,color = MaterialTheme.colorScheme.secondaryContainer) {
+        Text("overrides", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
 /**
  * Full controls for one entity without leaving the dashboard. The top row names the device it belongs to (avatar with
- * connection badge, location, area and status, like the Devices tab); it opens the device page only when the section's
- * "Link to device page" option ([Section.deviceLink]) is on.
+ * connection badge, location, area and status, like the Devices tab) and opens the device page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntitySheet(
     store: LocationStore, manager: ConnectionManager, device: LocationStore.Device, entity: Entity, session: ControlSession?, live: Entity?,
-    onOpenDevice: ((String) -> Unit)?, onDismiss: () -> Unit,
+    onOpenDevice: (String) -> Unit, onDismiss: () -> Unit,
 ) {
     AppBottomSheet(onDismiss, Modifier.padding(bottom = 16.dp)) {
             val setupError = manager.setupErrors[device.id]
@@ -332,7 +347,7 @@ private fun EntitySheet(
                 device.name,
                 listOfNotNull(placeLine(store.locationName(device.locationId), manager.details(device.id)?.area), connectionSummary(session, setupError, manager.lastSeen(device.id))).joinToString(" · "),
                 leading = { DeviceAvatar(deviceIcon(manager.entities(device.id)), session.isConnected) },
-                onClick = onOpenDevice?.let { { it(device.id) } }, chevron = onOpenDevice != null, summaryIsError = setupError != null,
+                onClick = { onOpenDevice(device.id) }, chevron = true, summaryIsError = setupError != null,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp))

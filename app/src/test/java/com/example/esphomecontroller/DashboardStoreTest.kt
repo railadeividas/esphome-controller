@@ -50,14 +50,14 @@ class DashboardStoreTest {
 
     @Test fun dashboardsRoundTripThroughJson() {
         val d = Dashboard("id1", "Evening", listOf(
-            Section("s1", SectionType.TILES, "Lights", listOf(ItemRef("stairs", "light:0:1")), columns = 3, readingsAsList = true, tapAction = TapAction.TOGGLE, allOnOff = true),
+            Section("s1", SectionType.TILES, "Lights", listOf(ItemRef("stairs", "light:0:1")), columns = 3, readingsAsList = true, tapAction = ItemAction.TOGGLE, allOnOff = true),
             Section("s2", SectionType.TILES, "", pendingDeviceId = "hub", collapsed = true, collapsible = false),
             Section("s3", SectionType.HEADING, "Upstairs", text = "Bedrooms", titleSize = TitleSize.H1),
             Section("s4", SectionType.LIST, "Readings", listOf(ItemRef("hub", "sensor:0:4"))),
-            Section("s5", SectionType.LIST, "Plain", showDeviceNames = true, tapAction = TapAction.NONE, deviceLink = true, titleColor = TitleColor.AMBER, icon = "sofa"),
+            Section("s5", SectionType.LIST, "Plain", showDeviceNames = true, tapAction = ItemAction.NONE, longPressAction = ItemAction.DEVICE_PAGE, titleColor = TitleColor.AMBER, icon = "sofa"),
             Section("s7", SectionType.TILES, "Tuned", titleColor = TitleColor.CUSTOM, customColor = 0xFF7FA8F0.toInt()),
             Section("s6", SectionType.COMPACT, "Small", listOf(ItemRef("stairs", "switch:0:2")), text = "Hall", columns = 4, titleSize = TitleSize.H2),
-        ), DashboardSettings(summaryLine = true, pullToRefresh = false, brightnessPercent = false, showDescription = false), description = "Living room and kitchen")
+        ), DashboardSettings(ItemAction.CONTROLS, ItemAction.NONE, summaryLine = true, pullToRefresh = false, brightnessPercent = false, showDescription = false), description = "Living room and kitchen")
         assertEquals(d, DashboardCodec.decode(JSONObject(DashboardCodec.encode(d).toString())))
         // Missing settings fall back to defaults; unknown section types are skipped.
         val partial = JSONObject("""{"id":"x","name":"Old","sections":[{"id":"a","type":"FUTURE"},{"id":"b","type":"HEADING","title":"Hi"}]}""")
@@ -72,10 +72,46 @@ class DashboardStoreTest {
         assertTrue(d.settings.summaryLine)
         d.sections.forEach { s ->
             assertEquals(3, s.columns); assertFalse(s.readingsAsList); assertFalse(s.collapsible); assertFalse(s.showDeviceNames)
-            assertEquals(TapAction.TOGGLE, s.tapAction)
+            assertNull(s.tapAction); assertNull(s.longPressAction)
         }
-        val noSheet = DashboardCodec.decode(JSONObject("""{"id":"y","name":"N","settings":{"controlsSheet":false},"sections":[{"id":"a","type":"LIST"}]}"""))
-        assertEquals(TapAction.NONE, noSheet.sections.single().tapAction)
+    }
+
+    @Test fun oldPerSectionTapActionsAreIgnored() {
+        val old = JSONObject("""{"id":"x","name":"Old","sections":[{"id":"a","type":"TILES","tapAction":"NONE","deviceLink":true}]}""")
+        val d = DashboardCodec.decode(old)
+        val s = d.sections.single()
+        assertNull(s.tapAction); assertNull(s.longPressAction); assertFalse(s.overridesActions)
+        assertEquals(ItemAction.TOGGLE, s.tapAction(d.settings)); assertEquals(ItemAction.CONTROLS, s.longPressAction(d.settings))
+    }
+
+    @Test fun sectionsFollowTheDashboardUnlessTheyOverride() {
+        val settings = DashboardSettings(tapAction = ItemAction.CONTROLS, longPressAction = ItemAction.DEVICE_PAGE)
+        val follows = Section(type = SectionType.TILES)
+        assertEquals(ItemAction.CONTROLS, follows.tapAction(settings)); assertEquals(ItemAction.DEVICE_PAGE, follows.longPressAction(settings))
+        assertFalse(follows.overridesActions)
+        // Tap and long press are overridden separately.
+        val tapOnly = Section(type = SectionType.LIST, tapAction = ItemAction.TOGGLE)
+        assertEquals(ItemAction.TOGGLE, tapOnly.tapAction(settings)); assertEquals(ItemAction.DEVICE_PAGE, tapOnly.longPressAction(settings))
+        assertTrue(tapOnly.overridesActions)
+        val longOnly = Section(type = SectionType.LIST, longPressAction = ItemAction.NONE)
+        assertEquals(ItemAction.CONTROLS, longOnly.tapAction(settings)); assertEquals(ItemAction.NONE, longOnly.longPressAction(settings))
+        // Defaults: tap toggles, long press opens the controls.
+        assertEquals(ItemAction.TOGGLE, follows.tapAction(DashboardSettings())); assertEquals(ItemAction.CONTROLS, follows.longPressAction(DashboardSettings()))
+    }
+
+    @Test fun toggleOpensTheControlsOfEntitiesThatCannotToggle() {
+        assertEquals(ItemAction.TOGGLE, ItemAction.TOGGLE.forEntity(canToggle = true))
+        assertEquals(ItemAction.CONTROLS, ItemAction.TOGGLE.forEntity(canToggle = false))
+        listOf(ItemAction.CONTROLS, ItemAction.DEVICE_PAGE, ItemAction.NONE).forEach { a ->
+            assertEquals(a, a.forEntity(canToggle = false)); assertEquals(a, a.forEntity(canToggle = true))
+        }
+    }
+
+    @Test fun unknownActionNamesFallBackToDefaults() {
+        val o = JSONObject("""{"id":"x","name":"N","settings":{"tapAction":"FUTURE","longPressAction":"NONE"},"sections":[{"id":"a","type":"TILES","tap":"FUTURE","longPress":"TOGGLE"}]}""")
+        val d = DashboardCodec.decode(o)
+        assertEquals(ItemAction.TOGGLE, d.settings.tapAction); assertEquals(ItemAction.NONE, d.settings.longPressAction)
+        assertNull(d.sections.single().tapAction); assertEquals(ItemAction.TOGGLE, d.sections.single().longPressAction)
     }
 
     @Test fun oldDeviceSectionsBecomeTileSectionsWaitingForTheirDevice() {

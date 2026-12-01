@@ -63,7 +63,7 @@ fun NewDashboardDialog(store: LocationStore, onDismiss: () -> Unit, onCreate: (S
 
 /** Adds a section (type, title size, title and text) or edits one, including its style and options. */
 @Composable
-fun SectionDialog(existing: Section?, store: LocationStore, onDismiss: () -> Unit, onSave: (Section) -> Unit) {
+fun SectionDialog(existing: Section?, store: LocationStore, settings: DashboardSettings, onDismiss: () -> Unit, onSave: (Section) -> Unit) {
     var type by remember { mutableStateOf(existing?.type ?: SectionType.TILES) }
     var o by remember { mutableStateOf(existing ?: Section(type = SectionType.TILES)) }
     var titleSize by remember { mutableStateOf(existing?.titleSize) }
@@ -96,7 +96,7 @@ fun SectionDialog(existing: Section?, store: LocationStore, onDismiss: () -> Uni
                 // Title colour, icon and options are set when editing, so adding a section stays short.
                 if (existing != null) {
                     TitleLook(o, title, titleSize ?: Section(type = type).titleSizeOrDefault) { o = it }
-                    if (type != SectionType.HEADING) SectionOptions(o.copy(type = type)) { o = it }
+                    if (type != SectionType.HEADING) SectionOptions(o.copy(type = type), settings) { o = it }
                 }
             }
         },
@@ -148,7 +148,7 @@ fun EntityPicker(store: LocationStore, manager: ConnectionManager, selected: Lis
 
 /** Layout, content and behaviour of one section; only options that apply to [s]'s type are shown. */
 @Composable
-private fun SectionOptions(s: Section, onChange: (Section) -> Unit) {
+private fun SectionOptions(s: Section, settings: DashboardSettings, onChange: (Section) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Text("Options", style = MaterialTheme.typography.titleSmall)
     if (s.hasTiles) {
@@ -159,13 +159,40 @@ private fun SectionOptions(s: Section, onChange: (Section) -> Unit) {
             }
         }
     }
-    Text("Tap action", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-    TapAction.entries.forEach { a -> RadioRow(s.tapAction == a, a.label, a.description) { onChange(s.copy(tapAction = a)) } }
-    if (s.tapAction != TapAction.NONE) SwitchRow("Link to device page", "The device row in the controls opens the device's page", s.deviceLink) { onChange(s.copy(deviceLink = it)) }
     if (s.hasChosenItems) SwitchRow("Device names", "Under each entity name", s.showDeviceNames) { onChange(s.copy(showDeviceNames = it)) }
     SwitchRow("All on / all off button", "When the section has lights, switches or fans", s.allOnOff) { onChange(s.copy(allOnOff = it)) }
     SwitchRow("Collapsible", null, s.collapsible) { onChange(s.copy(collapsible = it)) }
     if (s.hasTiles) SwitchRow("Readings as a list", "Sensors and text values in a compact list under the tiles", s.readingsAsList) { onChange(s.copy(readingsAsList = it)) }
+    // Each action follows the dashboard settings unless the section picks its own.
+    Text("Tap and long press", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+    ActionPickerRow("Tap action", s.tapAction, settings.tapAction) { onChange(s.copy(tapAction = it)) }
+    ActionPickerRow("Long-press action", s.longPressAction, settings.longPressAction) { onChange(s.copy(longPressAction = it)) }
+}
+
+/**
+ * A row showing a tap or long-press action that opens a dialog of choices, like Android system settings. With
+ * [dashboardDefault] (section dialog) the first choice is "Dashboard default (…)", saved as null.
+ */
+@Composable
+private fun ActionPickerRow(label: String, value: ItemAction?, dashboardDefault: ItemAction?, onChange: (ItemAction?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val defaultLabel = dashboardDefault?.let { "Dashboard default (${it.label})" }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Choose ${label.lowercase()}") { open = true }.padding(vertical = 8.dp)) {
+        Text(label)
+        Text(value?.label ?: defaultLabel.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(label) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) { // insets: inside an AlertDialog
+                defaultLabel?.let { RadioRow(value == null, it, "Follow the dashboard settings") { onChange(null); open = false } }
+                ItemAction.entries.forEach { a -> RadioRow(value == a, a.label, a.description) { onChange(a); open = false } }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -197,10 +224,14 @@ fun DashboardSettingsSheet(board: Dashboard, dashboards: DashboardStore, onDismi
             OutlinedTextField(description, { description = it }, label = { Text("Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             SwitchRow("Default dashboard", "Opens when the app starts", board.id == dashboards.defaultId) { if (it) dashboards.setDefault(board.id) }
 
-            Text("Section layout, device names, tap action and all on/off are set on each section (pencil on the section).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             SwitchRow("Show description", "Under the dashboard name", s.showDescription) { set(s.copy(showDescription = it)) }
             SwitchRow("Summary line", "Lights on, open doors and offline devices", s.summaryLine) { set(s.copy(summaryLine = it)) }
+
+            Text("Tiles and rows", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            ActionPickerRow("Tap action", s.tapAction, null) { it?.let { a -> set(s.copy(tapAction = a)) } }
+            ActionPickerRow("Long-press action", s.longPressAction, null) { it?.let { a -> set(s.copy(longPressAction = a)) } }
+            Text("Sections can override these (pencil on the section).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Text("Controls", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
             SwitchRow("Brightness percentage", null, s.brightnessPercent) { set(s.copy(brightnessPercent = it)) }

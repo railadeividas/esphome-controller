@@ -33,10 +33,16 @@ enum class TitleColor(val label: String) {
     companion object { val PRESETS = listOf(ACCENT, AMBER, GREEN, BLUE, RED, PINK) }
 }
 
-enum class TapAction(val label: String, val description: String) {
-    CONTROLS("Open controls", "Tap or long-press a tile or row for all controls"),
-    TOGGLE("Toggle", "Tap a light, switch or fan to toggle it, anything else for all controls; long-press for all controls"),
-    NONE("Nothing", "Only the controls on the tile or row; no controls sheet"),
+/** What a tap or a long-press on a dashboard tile, compact tile or row does. */
+enum class ItemAction(val label: String, val description: String) {
+    TOGGLE("Toggle", "Lights, switches and fans turn on or off; anything else opens its controls"),
+    CONTROLS("Open controls", "The controls sheet with every control"),
+    DEVICE_PAGE("Open device page", "The page of the device the entity belongs to"),
+    NONE("Nothing", "Only the controls on the tile or row"),
+    ;
+
+    /** The action for one entity: Toggle opens the controls of anything that cannot be switched on and off. */
+    fun forEntity(canToggle: Boolean): ItemAction = if (this == TOGGLE && !canToggle) CONTROLS else this
 }
 
 data class Section(
@@ -63,10 +69,10 @@ data class Section(
     val showDeviceNames: Boolean = false,
     /** Title size; null uses the type's default ([titleSizeOrDefault]). */
     val titleSize: TitleSize? = null,
-    /** What tapping a tile or row does. */
-    val tapAction: TapAction = TapAction.NONE,
-    /** The device row at the top of the controls sheet opens the device page. */
-    val deviceLink: Boolean = false,
+    /** What tapping a tile or row does; null follows the dashboard ([DashboardSettings.tapAction]). */
+    val tapAction: ItemAction? = null,
+    /** What a long-press on a tile or row does; null follows the dashboard ([DashboardSettings.longPressAction]). */
+    val longPressAction: ItemAction? = null,
     /** An all on / all off button in the header (also while collapsed) when the section has lights, switches or fans. */
     val allOnOff: Boolean = false,
     /** Colour of the title and its icon. */
@@ -81,12 +87,20 @@ data class Section(
     val hasTiles: Boolean get() = type == SectionType.TILES || type == SectionType.COMPACT
     /** Tiles, list and compact tiles hold the same chosen entities, so the style can change at any time. */
     val hasChosenItems: Boolean get() = type in CHOSEN_ITEM_TYPES
+    /** The section overrides the dashboard's tap or long-press action. */
+    val overridesActions: Boolean get() = tapAction != null || longPressAction != null
+    fun tapAction(settings: DashboardSettings): ItemAction = tapAction ?: settings.tapAction
+    fun longPressAction(settings: DashboardSettings): ItemAction = longPressAction ?: settings.longPressAction
 
     companion object { val CHOSEN_ITEM_TYPES = listOf(SectionType.TILES, SectionType.LIST, SectionType.COMPACT) }
 }
 
 /** Options for the whole dashboard; layout and content options belong to each [Section]. */
 data class DashboardSettings(
+    /** What tapping a tile or row does in sections that don't override it. */
+    val tapAction: ItemAction = ItemAction.TOGGLE,
+    /** What a long-press on a tile or row does in sections that don't override it. */
+    val longPressAction: ItemAction = ItemAction.CONTROLS,
     val brightnessPercent: Boolean = true,
     /** Dim entities of offline devices and show when they were last seen. */
     val dimOffline: Boolean = true,
@@ -279,7 +293,7 @@ object DashboardCodec {
         .put("collapsed", s.collapsed).put("pendingDeviceId", s.pendingDeviceId ?: JSONObject.NULL)
         .put("collapsible", s.collapsible).put("columns", s.columns).put("readingsAsList", s.readingsAsList)
         .put("showDeviceNames", s.showDeviceNames)
-        .put("tapAction", s.tapAction.name).put("deviceLink", s.deviceLink).put("titleSize", s.titleSize?.name ?: JSONObject.NULL).put("allOnOff", s.allOnOff).put("titleColor", s.titleColor.name).put("customColor", s.customColor?.let { "#%06X".format(it and 0xFFFFFF) } ?: JSONObject.NULL).put("icon", s.icon?.let { "mdi:$it" } ?: JSONObject.NULL)
+        .put("tap", s.tapAction?.name ?: JSONObject.NULL).put("longPress", s.longPressAction?.name ?: JSONObject.NULL).put("titleSize", s.titleSize?.name ?: JSONObject.NULL).put("allOnOff", s.allOnOff).put("titleColor", s.titleColor.name).put("customColor", s.customColor?.let { "#%06X".format(it and 0xFFFFFF) } ?: JSONObject.NULL).put("icon", s.icon?.let { "mdi:$it" } ?: JSONObject.NULL)
         .put("items", JSONArray().apply { s.items.forEach { put(JSONObject().put("deviceId", it.deviceId).put("stableId", it.stableId)) } })
 
     private fun decodeSection(o: JSONObject, legacy: JSONObject? = null): Section {
@@ -295,12 +309,9 @@ object DashboardCodec {
             columns = o.optInt("columns", legacy?.optInt("columns", d.columns) ?: d.columns),
             readingsAsList = bool("readingsAsList", "readingsAsList", d.readingsAsList),
             showDeviceNames = if (oldDevice) false else bool("showDeviceNames", "showDeviceNames", d.showDeviceNames),
-            tapAction = o.optString("tapAction").let { name -> TapAction.entries.firstOrNull { it.name == name } } ?: when {
-                legacy?.optBoolean("tapToToggle") == true -> TapAction.TOGGLE
-                legacy?.optBoolean("controlsSheet", true) == false -> TapAction.NONE
-                else -> d.tapAction
-            },
-            deviceLink = o.optBoolean("deviceLink", d.deviceLink),
+            // Overrides; the old per-section "tapAction" is ignored, so saved sections follow the dashboard.
+            tapAction = string("tap")?.let(::itemAction),
+            longPressAction = string("longPress")?.let(::itemAction),
             allOnOff = o.optBoolean("allOnOff", d.allOnOff),
             titleColor = TitleColor.entries.firstOrNull { it.name == o.optString("titleColor") } ?: d.titleColor,
             customColor = string("customColor")?.removePrefix("#")?.toIntOrNull(16)?.let { it or 0xFF000000.toInt() },
@@ -309,7 +320,10 @@ object DashboardCodec {
         )
     }
 
+    private fun itemAction(name: String) = ItemAction.entries.firstOrNull { it.name == name }
+
     private fun encodeSettings(s: DashboardSettings) = JSONObject()
+        .put("tapAction", s.tapAction.name).put("longPressAction", s.longPressAction.name)
         .put("brightnessPercent", s.brightnessPercent).put("dimOffline", s.dimOffline)
         .put("pendingSpinner", s.pendingSpinner).put("snackbarErrors", s.snackbarErrors).put("summaryLine", s.summaryLine).put("showDescription", s.showDescription).put("pullToRefresh", s.pullToRefresh)
 
@@ -317,6 +331,8 @@ object DashboardCodec {
         val d = DashboardSettings()
         if (o == null) return d
         return DashboardSettings(
+            tapAction = itemAction(o.optString("tapAction")) ?: d.tapAction,
+            longPressAction = itemAction(o.optString("longPressAction")) ?: d.longPressAction,
             brightnessPercent = o.optBoolean("brightnessPercent", d.brightnessPercent),
             dimOffline = o.optBoolean("dimOffline", d.dimOffline),
             pendingSpinner = o.optBoolean("pendingSpinner", d.pendingSpinner), snackbarErrors = o.optBoolean("snackbarErrors", d.snackbarErrors),

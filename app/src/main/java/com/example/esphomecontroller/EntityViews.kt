@@ -138,7 +138,7 @@ private val Platform.showsValue get() = isReadOnly || this is Platform.Cover || 
 
 /** Presentation options set per dashboard; screens without a dashboard use the defaults. */
 /** [readOnly] disables every control (dashboard edit mode), so nothing can be sent to a device by accident. */
-data class EntityStyle(val brightnessPercent: Boolean = true, val tapToToggle: Boolean = false, val pendingSpinner: Boolean = false, val readOnly: Boolean = false)
+data class EntityStyle(val brightnessPercent: Boolean = true, val pendingSpinner: Boolean = false, val readOnly: Boolean = false)
 val LocalEntityStyle = staticCompositionLocalOf { EntityStyle() }
 
 /** Wraps a send so that only the live (current-connection) entity is ever commanded. */
@@ -147,11 +147,47 @@ private class Sender(val session: ControlSession?, val live: Entity?, val ready:
 }
 
 /**
- * Dashboard tile. [entity] may be cached; [live] is the current connection's copy and gates commands.
- * [onOpen] (long-press or tapping the name) opens the full controls; [overlay] draws edit-mode tools.
+ * What a tap and a long-press on a dashboard tile or row do: the section's actions (or the dashboard's), with the ways
+ * to open the controls sheet and the device page. Null in dashboard edit mode, so nothing reacts to touches there.
+ */
+class ItemGestures(val tap: ItemAction, val longPress: ItemAction, val openControls: () -> Unit, val openDevice: () -> Unit)
+
+/** The handler for [action] on an entity of [platform]; null when the action does nothing. */
+private fun ItemGestures.handler(action: ItemAction, platform: Platform, toggle: () -> Unit): (() -> Unit)? = when (action.forEntity(platform.isToggle)) {
+    ItemAction.TOGGLE -> toggle
+    ItemAction.CONTROLS -> openControls
+    ItemAction.DEVICE_PAGE -> openDevice
+    ItemAction.NONE -> null
+}
+
+/**
+ * Tap and long-press handling for a tile or row. Inline controls (power button, sliders, buttons) handle their own touches
+ * first. [ripple] rows show the press like any list row; tiles keep their card look.
  */
 @Composable
-fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, deviceLabel: String? = null, onOpen: (() -> Unit)? = null, overlay: (@Composable BoxScope.() -> Unit)? = null) {
+private fun Modifier.itemGestures(gestures: ItemGestures?, platform: Platform, ripple: Boolean, toggle: () -> Unit): Modifier {
+    val tap = gestures?.handler(gestures.tap, platform, toggle)
+    val long = gestures?.handler(gestures.longPress, platform, toggle)
+    val currentTap by rememberUpdatedState(tap)
+    val currentLong by rememberUpdatedState(long)
+    return when {
+        ripple && tap != null -> combinedClickable(onLongClick = long, onClick = tap)
+        tap != null || long != null -> pointerInput(tap != null, long != null) {
+            detectTapGestures(
+                onTap = if (tap != null) { _ -> currentTap?.invoke() } else null,
+                onLongPress = if (long != null) { _ -> currentLong?.invoke() } else null,
+            )
+        }
+        else -> this
+    }
+}
+
+/**
+ * Dashboard tile. [entity] may be cached; [live] is the current connection's copy and gates commands.
+ * [gestures] say what a tap and a long-press on the card do; [overlay] draws edit-mode tools.
+ */
+@Composable
+fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, deviceLabel: String? = null, gestures: ItemGestures? = null, overlay: (@Composable BoxScope.() -> Unit)? = null) {
     val style = LocalEntityStyle.current
     // Pending until the device reports a new state for this entity, or for at most five seconds.
     var pending by remember(entity.stableId) { mutableStateOf(false) }
@@ -159,16 +195,8 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
     LaunchedEffect(pending) { if (pending) { kotlinx.coroutines.delay(5000); pending = false } }
     val send = Sender(session, live, isCommandReady(session.isConnected, live) && !LocalEntityStyle.current.readOnly) { if (style.pendingSpinner) pending = true }
     val p = entity.platform
-    val tapToggle = style.tapToToggle && p.isToggle && overlay == null
-    // Tap: toggle (section tap action Toggle, lights, switches and fans) or open all controls; long-press: all controls.
-    // Inline controls (power button, sliders, buttons) handle their own touches first.
-    val gestures = if (onOpen == null && !tapToggle) Modifier else Modifier.pointerInput(onOpen, tapToggle, send.ready, isOn(live?.state)) {
-        detectTapGestures(
-            onTap = { if (tapToggle) send(Command.SetOn(isOn(live?.state) != true)) else onOpen?.invoke() },
-            onLongPress = if (onOpen != null) { _ -> onOpen() } else null,
-        )
-    }
-    Card(modifier.heightIn(min = 142.dp).then(gestures), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    val touch = Modifier.itemGestures(gestures.takeIf { overlay == null }, p, ripple = false) { send(Command.SetOn(isOn(live?.state) != true)) }
+    Card(modifier.heightIn(min = 142.dp).then(touch),shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
       Box {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -210,27 +238,21 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
 }
 
 /**
- * Small dashboard tile: icon, name, device name and state (always the last line, like big tiles), no inline controls. A tap toggles lights, switches and fans when the
- * section's tap action is Toggle, and otherwise opens all controls ([onOpen]); a long-press always opens them.
+ * Small dashboard tile: icon, name, device name and state (always the last line, like big tiles), no inline controls. Tap and long-press do
+ * what [gestures] say.
  */
 @Composable
-fun CompactTile(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, deviceLabel: String? = null, onOpen: (() -> Unit)? = null, overlay: (@Composable BoxScope.() -> Unit)? = null) {
+fun CompactTile(entity: Entity, session: ControlSession?, live: Entity?, modifier: Modifier = Modifier, deviceLabel: String? = null, gestures: ItemGestures? = null, overlay: (@Composable BoxScope.() -> Unit)? = null) {
     val style = LocalEntityStyle.current
     var pending by remember(entity.stableId) { mutableStateOf(false) }
     LaunchedEffect(live?.state) { pending = false }
     LaunchedEffect(pending) { if (pending) { kotlinx.coroutines.delay(5000); pending = false } }
     val send = Sender(session, live, isCommandReady(session.isConnected, live) && !LocalEntityStyle.current.readOnly) { if (style.pendingSpinner) pending = true }
     val p = entity.platform
-    val tapToggle = style.tapToToggle && p.isToggle && overlay == null
     val on = isOn(entity.state) == true
-    val gestures = if (overlay != null || (onOpen == null && !tapToggle)) Modifier else Modifier.pointerInput(onOpen, tapToggle, send.ready, isOn(live?.state)) {
-        detectTapGestures(
-            onTap = { if (tapToggle) send(Command.SetOn(isOn(live?.state) != true)) else onOpen?.invoke() },
-            onLongPress = if (onOpen != null) { _ -> onOpen() } else null,
-        )
-    }
+    val touch = Modifier.itemGestures(gestures.takeIf { overlay == null }, p, ripple = false) { send(Command.SetOn(isOn(live?.state) != true)) }
     val colors = if (p.isToggle && on) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else appCardColors()
-    Card(modifier.heightIn(min = 64.dp).then(gestures), shape = AppCardShape, colors = colors, elevation = appCardElevation()) {
+    Card(modifier.heightIn(min = 64.dp).then(touch),shape = AppCardShape, colors = colors, elevation = appCardElevation()) {
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 EntityIcon(entity, size = 24.dp)
@@ -264,8 +286,9 @@ private fun compactState(entity: Entity, brightnessPercent: Boolean): String {
 
 /** Compact row for read-only values (sensors, binary and text sensors) in the dashboard's list card. */
 @Composable
-fun ReadOnlyRow(entity: Entity, deviceLabel: String? = null, onOpen: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.combinedClickable(onLongClick = onOpen, onClick = onOpen) else Modifier).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ReadOnlyRow(entity: Entity, deviceLabel: String? = null, gestures: ItemGestures? = null, trailing: (@Composable () -> Unit)? = null) {
+    // Nothing here can be switched, so Toggle opens the controls (ItemAction.forEntity).
+    Row(Modifier.fillMaxWidth().itemGestures(gestures, entity.platform, ripple = true) {}.padding(vertical = 10.dp),verticalAlignment = Alignment.CenterVertically) {
         EntityIcon(entity, size = 22.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -279,23 +302,18 @@ fun ReadOnlyRow(entity: Entity, deviceLabel: String? = null, onOpen: (() -> Unit
 
 /**
  * Compact dashboard list row for controllable entities: icon, name and one main control on the right
- * (switch, select, press button, or the current value). Secondary controls live in the controls sheet ([onOpen]).
+ * (switch, select, press button, or the current value). Secondary controls live in the controls sheet; tap and long-press do what [gestures] say.
  */
 @Composable
-fun CompactControlRow(entity: Entity, session: ControlSession?, live: Entity?, deviceLabel: String? = null, onOpen: (() -> Unit)? = null) {
+fun CompactControlRow(entity: Entity, session: ControlSession?, live: Entity?, deviceLabel: String? = null, gestures: ItemGestures? = null) {
     val style = LocalEntityStyle.current
     var pending by remember(entity.stableId) { mutableStateOf(false) }
     LaunchedEffect(live?.state) { pending = false }
     LaunchedEffect(pending) { if (pending) { kotlinx.coroutines.delay(5000); pending = false } }
     val send = Sender(session, live, isCommandReady(session.isConnected, live) && !LocalEntityStyle.current.readOnly) { if (style.pendingSpinner) pending = true }
     val p = entity.platform
-    val tapToggle = style.tapToToggle && p.isToggle
-    // One handler for tap and long-press, so a long-press opens the controls without also toggling.
-    val click = when {
-        tapToggle -> Modifier.combinedClickable(onLongClick = onOpen) { send(Command.SetOn(isOn(live?.state) != true)) }
-        onOpen != null -> Modifier.combinedClickable(onLongClick = onOpen, onClick = onOpen)
-        else -> Modifier
-    }
+    // One handler for tap and long-press, so a long-press never also toggles.
+    val click = Modifier.itemGestures(gestures, p, ripple = true) { send(Command.SetOn(isOn(live?.state) != true)) }
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 44.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         EntityIcon(entity, size = 22.dp)
         Spacer(Modifier.width(12.dp))
