@@ -32,12 +32,12 @@ import kotlin.math.roundToInt
 /** The pages under Settings; null is the top-level list. */
 enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, CHART, ABOUT }
 
-// Fixed accent colours for the round category icons, like Android's system settings.
-private val DashboardsColor = Color(0xFF3D7BF4)
-private val LocationsColor = Color(0xFF2FA866)
-private val AppearanceColor = Color(0xFF8B5CF6)
-private val ChartColorAccent = Color(0xFFE8833A)
-private val AboutColor = Color(0xFF7A7785)
+// Category icon colours from the palette (tonal circles, see CircleIcon), like Android's system settings.
+private val DashboardsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
+private val LocationsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
+private val AppearanceColor: Color @Composable get() = LocalAppColors.current.settingsIcons[2]
+private val ChartColorAccent: Color @Composable get() = LocalAppColors.current.settingsIcons[3]
+private val AboutColor: Color @Composable get() = LocalAppColors.current.settingsIcons[4]
 
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
 
@@ -68,7 +68,7 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
         }
         item {
             SettingsGroup {
-                SettingsRow(Icons.Default.Palette, AppearanceColor, "Appearance", "${themeLabel(store.theme)} theme${if (store.pureBlack) " · black background" else ""} · navigation labels ${if (store.navLabels) "on" else "off"}", onClick = { onOpen(SettingsPage.APPEARANCE) }, chevron = true)
+                SettingsRow(Icons.Default.Palette, AppearanceColor, "Appearance", "${themeLabel(store.theme)} theme · ${store.style.label}${if (store.pureBlack) " · black background" else ""} · navigation labels ${if (store.navLabels) "on" else "off"}", onClick = { onOpen(SettingsPage.APPEARANCE) }, chevron = true)
                 SettingsDivider()
                 val c = store.chart
                 SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Chart", "${c.line.label} line · ${ChartSettings.windowLabel(c.windowSeconds)} · ${c.heightDp} dp", onClick = { onOpen(SettingsPage.CHART) }, chevron = true)
@@ -171,9 +171,26 @@ private fun AppearanceSettings(store: LocationStore, onBack: () -> Unit) {
                 }
             }
         }
+        item { PageSectionTitle("Colour style", Modifier.padding(top = GroupGap)) }
         item {
             SettingsGroup {
-                SettingsRow(Icons.Default.Contrast, AppearanceColor, "Black background", "Pure black in the dark theme, for OLED screens", onClick = { store.changePureBlack(!store.pureBlack) }) {
+                AppStyle.entries.forEachIndexed { i, style ->
+                    if (i > 0) SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = store.style == style, role = Role.RadioButton, onClick = { store.changeStyle(style) }).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StyleDots(style)
+                        Spacer(Modifier.width(16.dp))
+                        Text(style.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        RadioButton(selected = store.style == style, onClick = null)
+                    }
+                }
+            }
+        }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Contrast, AppearanceColor, "Pure black background", "Black page and navigation in the dark theme, for OLED screens", onClick = { store.changePureBlack(!store.pureBlack) }) {
                     Switch(checked = store.pureBlack, onCheckedChange = { store.changePureBlack(it) })
                 }
             }
@@ -317,7 +334,7 @@ private fun SettingsList(content: LazyListScope.() -> Unit) =
 /** A rounded card holding related rows, separated by inset dividers. */
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) =
-    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) { Column(content = content) }
+    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) { Column(content = content) }
 
 /** Divider starting under the row text, past the icon. */
 @Composable
@@ -373,3 +390,14 @@ private fun appVersion(): String = BuildConfig.VERSION_NAME
 /** When this APK was built, in the phone's time zone and date format. */
 private fun buildDate(): String =
     java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(BuildConfig.BUILD_TIME))
+
+/** A style's swatch, like the colour playground: light accent, dark accent and dark background, overlapping. */
+@Composable
+private fun StyleDots(style: AppStyle) {
+    val ring = LocalAppColors.current.card
+    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        listOf(style.light.primary, style.dark.primary, style.dark.background).forEach { c ->
+            Box(Modifier.size(22.dp).background(ring, CircleShape).padding(2.dp).background(c, CircleShape))
+        }
+    }
+}

@@ -34,7 +34,7 @@ class HeaderNavigation(val icon: ImageVector, val description: String, val onCli
 private val PagePadding = 16.dp
 
 /**
- * The header every page uses: a tonal 64 dp bar (same tone as the bottom navigation), separated from the content by a full-width divider, with an optional back/close button, a titleLarge title
+ * The header every page uses: a 64 dp bar in the palette's header colour, separated from the content by a full-width divider, with an optional back/close button, a titleLarge title
  * with an optional one-line subtitle, and trailing actions (icon buttons, or a text button to confirm).
  * With [onTitleClick] the title shows a drop-down arrow and [titleMenu] is anchored to it.
  */
@@ -52,7 +52,8 @@ fun ScreenHeader(
     // landscape): the tint spans to the screen edges, while the title and icons stay inside the insets, 16 dp from them.
     // Its tone matches the bottom navigation bar and also fills the status bar area above it.
     val sides = LocalPageSideInsets.current
-    val barColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+    val palette = LocalAppColors.current
+    val barColor = palette.top
     val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     // Every page's content starts the same distance below the header: this bottom padding plus AppScreen's 8 dp spacing.
     Column(
@@ -84,7 +85,7 @@ fun ScreenHeader(
         }
         actions()
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+    HorizontalDivider(color = palette.topLine)
     }
 }
 

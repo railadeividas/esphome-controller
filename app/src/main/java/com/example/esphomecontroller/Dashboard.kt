@@ -277,7 +277,7 @@ private fun TilesAndReadings(items: List<Resolved>, settings: DashboardSettings,
 @Composable
 private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing: Boolean, showDevice: Boolean, gestures: ((ItemRef) -> ItemGestures)?, itemTools: (@Composable (Resolved) -> Unit)?) {
     if (items.isEmpty()) return
-    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
             items.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -307,7 +307,7 @@ private fun ListCard(items: List<Resolved>, settings: DashboardSettings, editing
 
 @Composable
 private fun UnavailableTile(r: Resolved, modifier: Modifier, tools: (@Composable () -> Unit)?, compact: Boolean = false) {
-    Card(modifier.heightIn(min = if (compact) 64.dp else 142.dp), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    Card(modifier.heightIn(min = if (compact) 64.dp else 142.dp), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
         Box(Modifier.fillMaxSize().padding(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.AutoMirrored.Filled.HelpOutline, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -351,7 +351,8 @@ private fun EntitySheet(
             AppListRow(
                 device.name,
                 listOfNotNull(placeLine(store.locationName(device.locationId), manager.details(device.id)?.area), connectionSummary(session, setupError, manager.lastSeen(device.id))).joinToString(" · "),
-                leading = { DeviceAvatar(deviceIcon(manager.entities(device.id)), session.isConnected) },
+                leading = { DeviceAvatar(deviceIcon(manager.entities(device.id)), session.isConnected, ring = LocalAppColors.current.sheet) },
+                summaryHighlight = "Connected" to LocalAppColors.current.online,
                 onClick = { onOpenDevice(device.id) }, chevron = true, summaryIsError = setupError != null,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)

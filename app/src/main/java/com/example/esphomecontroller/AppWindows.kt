@@ -221,11 +221,12 @@ fun AppBottomSheet(
     }
     val dragState = rememberDraggableState { delta -> scope.launch { offset.snapTo(maxOf(0f, offset.value + delta)) } }
 
+    val palette = LocalAppColors.current
     OverlayLayer(onBack = ::close) {
         val visible = if (height > 0f) (1f - offset.value / height).coerceIn(0f, 1f) else 0f
         Box(Modifier.fillMaxSize()) {
             // The scrim and the sheet are siblings, so touches on the sheet never reach the scrim.
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f * visible)).pointerInput(Unit) { detectTapGestures { close() } })
+            Box(Modifier.fillMaxSize().background(palette.scrim.copy(alpha = palette.scrim.alpha * visible)).pointerInput(Unit) { detectTapGestures { close() } })
             Surface(
                 Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 24.dp).imePadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -234,7 +235,7 @@ fun AppBottomSheet(
                     .offset { IntOffset(0, offset.value.coerceAtMost(if (height > 0f) height else 100_000f).roundToInt()) }
                     .pointerInput(Unit) { detectTapGestures { } }, // touches between controls do not fall through
                 shape = BottomSheetDefaults.ExpandedShape,
-                color = BottomSheetDefaults.ContainerColor,
+                color = palette.sheet,
             ) {
                 Column {
                     Box(

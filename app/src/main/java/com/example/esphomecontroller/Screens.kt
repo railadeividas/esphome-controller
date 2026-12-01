@@ -88,7 +88,7 @@ fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevic
             Text("Tap Refresh to search for devices on this network.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (available.isEmpty() && !scan.scanning && scan.finished) item {
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("No new devices found", style = MaterialTheme.typography.titleSmall)
                     Text("• The phone must be on the same Wi-Fi network as the device.", style = MaterialTheme.typography.bodySmall)
@@ -99,7 +99,7 @@ fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevic
             }
         }
         items(available, key = { it.serviceName }) { d ->
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
                 AppListRow(
                     d.displayName, listOf(d.summary, encryptionText(d.encryption)).filter { it.isNotBlank() }.joinToString(" · "),
                     leading = { CircleIcon(Icons.Default.Memory, MaterialTheme.colorScheme.primary) },
@@ -115,15 +115,19 @@ fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevic
 /** A device's icon: a bulb when it has lights, otherwise a generic board. */
 fun deviceIcon(entities: List<Entity>): ImageVector = if (entities.any { it.platform is Platform.Light }) Icons.Default.Lightbulb else Icons.Default.Memory
 
-/** Device icon in a filled circle (like the Settings icons), with a connection badge on its corner. */
+/**
+ * Device icon on the primary container, with a connection badge on its corner: the palette's online green when
+ * connected, muted otherwise. [ring] is the colour around the badge (the card or sheet behind the avatar).
+ */
 @Composable
-fun DeviceAvatar(icon: ImageVector, connected: Boolean, size: Dp = ListIconSize) {
+fun DeviceAvatar(icon: ImageVector, connected: Boolean, size: Dp = ListIconSize, ring: Color = LocalAppColors.current.card) {
+    val palette = LocalAppColors.current
     Box(Modifier.size(size)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.58f))
+        Box(Modifier.fillMaxSize().background(palette.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = palette.onPrimaryContainer, modifier = Modifier.size(size * 0.58f))
         }
-        Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(13.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
-            .background(if (connected) Color(0xFF36A76B) else Color(0xFFAAA7B2), CircleShape))
+        Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(13.dp).background(ring, CircleShape).padding(2.dp)
+            .background(if (connected) palette.online else palette.powerOffIcon, CircleShape))
     }
 }
 
@@ -144,10 +148,11 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
         items(store.devices, key = { it.id }) { d ->
             val session = manager.sessions[d.id]
             val setupError = manager.setupErrors[d.id]
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
                 AppListRow(
                     d.name, listOfNotNull(placeLine(store.locationName(d.locationId), manager.details(d.id)?.area), connectionSummary(session, setupError, manager.lastSeen(d.id))).joinToString(" · "),
                     leading = { DeviceAvatar(deviceIcon(manager.entities(d.id)), session.isConnected) },
+                    summaryHighlight = "Connected" to LocalAppColors.current.online,
                     onClick = { onOpen(d.id) }, chevron = true, summaryIsError = setupError != null,
                 )
             }
@@ -180,7 +185,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
         item {
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeviceAvatar(deviceIcon(entities), session.isConnected, 54.dp)
                     Spacer(Modifier.width(14.dp))
@@ -194,7 +199,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
             }
         }
         item {
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
                 Row(Modifier.fillMaxWidth().clickable { infoOpen = !infoOpen }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Device information", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, contentDescription = if (infoOpen) "Hide" else "Show", modifier = Modifier.rotate(if (infoOpen) 180f else 0f))
@@ -233,7 +238,7 @@ private fun LazyListScope.entitySection(title: String, entities: List<Entity>, s
     }
     // One card per section, rows separated by dividers.
     item(key = "group:$title") {
-        Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+        Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
             entities.forEachIndexed { i, entity ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 EntityControls(entity, session, live.firstOrNull { sameEntity(it, entity) }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

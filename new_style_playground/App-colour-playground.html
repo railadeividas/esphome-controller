@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App colour playground</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&family=Roboto+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm product studio, the phones are the whole point
+   IDEA: a paint-chip swatch book laid next to the real screens
+   PICTURE: four live phone mock-ups (light/dark × dashboard/settings)
+   COLOUR and TYPE: neutral page so the app palettes speak; Roboto like the app
+   LAYOUT: controls strip, phones grid, tokens + Compose code below */
+:root{color-scheme:light dark;--bg:light-dark(#eceef1,#0b0c0e);--ink:light-dark(#15171a,#e9eaec);--mut:light-dark(#5d636b,#9aa0a8);--line:light-dark(#d6d9de,#24272c);--card:light-dark(#fff,#15171a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;font-weight:600}
+p.lead{margin:0;color:var(--mut);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.chip{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 10px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 15px Roboto,sans-serif;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.chip:focus-visible,.tog:focus-visible,.copy:focus-visible{outline:2px solid #2f7bf6;outline-offset:2px}
+.dots{display:flex}.dots i{width:16px;height:16px;border-radius:50%;margin-left:-4px;border:2px solid var(--card)}.dots i:first-child{margin-left:0}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px;background:none;border:0;color:var(--ink);font:15px Roboto,sans-serif;cursor:pointer}
+.sw{width:40px;height:24px;border-radius:12px;background:var(--line);position:relative;transition:.2s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.tog[aria-pressed=true] .sw{background:#2f7bf6}.tog[aria-pressed=true] .sw::after{left:19px}
+.note{font-size:14px;color:var(--mut);margin:14px 0 0;max-width:80ch}
+.phones{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px;justify-items:center}
+.ph-wrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.ph-wrap>b{font-size:13px;font-weight:500;color:var(--mut)}
+.scale{width:288px;height:608px;position:relative}
+.ph{position:absolute;top:0;left:0;width:360px;height:760px;transform:scale(.8);transform-origin:0 0;border-radius:36px;overflow:hidden;background:var(--bg2);color:var(--on);border:8px solid #1a1a1c;box-shadow:0 20px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;font-family:Roboto,sans-serif;transition:background .3s,color .3s}
+.ph *{transition:background-color .3s,color .3s,border-color .3s,fill .3s}
+.ph svg{width:24px;height:24px;fill:currentColor;flex:none}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:10px 18px 4px;font-size:14px;font-weight:500;background:var(--top);color:var(--on)}
+.sb span{display:flex;gap:6px;align-items:center}.sb svg{width:16px;height:16px}
+.bat{font-size:11px;padding:1px 6px;border-radius:9px;background:var(--on);color:var(--top)}
+.tb{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 14px;background:var(--top);border-bottom:1px solid var(--topline);color:var(--on)}
+.tb h3{margin:0;font-size:24px;font-weight:400;display:flex;align-items:center;gap:2px}
+.body{flex:1;overflow:hidden;padding:12px 14px 0}
+.loc{display:flex;justify-content:space-between;align-items:center;padding:4px 0 14px}
+.loc .t{display:flex;align-items:center;gap:8px;color:var(--pri);font-size:19px}
+.loc small{display:block;color:var(--onv);font-size:14px;margin-top:2px}
+.sec{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:500;padding:10px 0 12px}
+.sec svg,.loc>svg,.more svg{color:var(--onv)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{border-radius:18px;padding:12px 12px 14px;background:var(--card);border:1px solid var(--cardline);position:relative;min-height:124px}
+.card.on{background:var(--cardOn)}
+.card .row{display:flex;justify-content:space-between;align-items:flex-start}
+.ico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.card.on .ico{background:var(--glow);color:var(--warm)}
+.card.off .ico{color:var(--onv)}
+.pw{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.card.on .pw{background:var(--pri);color:var(--onpri)}
+.card.off .pw{background:var(--pwoff);color:var(--pwoffi)}
+.card h4{margin:10px 0 2px;font-size:15px;font-weight:600}
+.card.off h4{color:var(--offname)}
+.card .st{font-size:13px;color:var(--onv);display:flex;align-items:center;gap:6px}
+.card.off .st{color:var(--wait)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--wait);display:var(--dotd)}
+.sl{display:flex;align-items:center;gap:6px;margin-top:14px}
+.sl i{flex:1;height:14px;border-radius:7px;background:var(--pri)}.sl u{width:4px;height:36px;border-radius:2px;background:var(--pri)}
+.more{display:flex;justify-content:flex-end;padding:0 0 8px}
+.list{margin-top:10px;border-radius:18px;background:var(--card);border:1px solid var(--cardline);padding:0 14px}
+.list div{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--div);color:var(--onv);font-size:16px}
+.list div:last-child{border:0}.list svg{color:var(--sicon)}.list em{margin-left:auto;font-style:normal}
+.nav{display:flex;justify-content:space-around;padding:10px 4px 6px;background:var(--navbg);border-top:1px solid var(--topline)}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--navlbl)}
+.nav a span{width:60px;height:30px;border-radius:15px;display:grid;place-items:center;color:var(--navi)}
+.nav a.sel{color:var(--on)}.nav a.sel span{background:var(--pcon);color:var(--onpcon)}
+.ges{display:flex;justify-content:space-around;padding:6px 40px 10px;background:var(--navbg);color:var(--onv)}
+.ges svg{width:20px;height:20px}
+.grp{border-radius:22px;background:var(--card);border:1px solid var(--cardline);padding:4px 14px;margin-bottom:12px}
+.it{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--div)}
+.it:last-child{border:0}
+.it .c{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.it b{display:block;font-size:17px;font-weight:500}.it small{display:block;font-size:13px;color:var(--onv);line-height:1.35}
+.it>svg{margin-left:auto;color:var(--onv)}
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tk{display:flex;align-items:center;gap:8px;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+.tk i{width:28px;height:28px;border-radius:6px;flex:none;border:1px solid rgba(128,128,128,.25)}
+.tk code{font-family:'Roboto Mono',monospace;font-size:12px;color:var(--mut)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+pre{overflow-x:auto;background:#101215;color:#d7dbe0;border-radius:12px;padding:16px;font:13px/1.5 'Roboto Mono',monospace;margin:0;max-height:460px}
+.copy{min-height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Roboto,sans-serif;cursor:pointer;margin-bottom:10px}
+.why{margin:0;padding-left:18px;color:var(--mut);font-size:15px}.why li{margin-bottom:6px}.why b{color:var(--ink)}
+.lands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:24px;margin-top:28px}
+.sl-wrap{display:flex;flex-direction:column;gap:8px;align-items:center}.sl-wrap>b{font-size:13px;font-weight:500;color:var(--mut)}
+.scaleL{width:100%;max-width:640px;aspect-ratio:796/376;position:relative}
+.ph.land{width:796px;height:376px;flex-direction:row;transform:scale(var(--k,.8));border-radius:30px}
+.rail{width:92px;flex:none;background:var(--navbg);border-right:1px solid var(--topline);display:flex;flex-direction:column;align-items:center;gap:18px;padding:44px 0 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--navlbl)}
+.rail a span{width:56px;height:32px;border-radius:16px;display:grid;place-items:center;color:var(--navi)}
+.rail a.sel{color:var(--on)}.rail a.sel span{background:var(--pcon);color:var(--onpcon)}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.land .grid{grid-template-columns:repeat(auto-fill,200px)}
+.land .body{padding:10px 22px 0}
+.land .grp{max-width:none}
+.ph,.main{position:relative}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:470px;background:var(--sheet);border-radius:28px 28px 0 0;padding:0 18px 14px;color:var(--on);box-shadow:0 -8px 30px rgba(0,0,0,.18)}
+.land .sheet{left:12px;right:60px;top:34px;height:auto;border-radius:28px 28px 0 0;padding:0 22px}
+.hdl{width:36px;height:4px;border-radius:2px;background:var(--onv);opacity:.5;margin:12px auto 16px}
+.dv{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--div)}
+.dv .c{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--pcon);color:var(--onpcon);position:relative;flex:none}
+.dv .c::after{content:"";position:absolute;right:-1px;bottom:-1px;width:13px;height:13px;border-radius:50%;background:var(--ok);border:2.5px solid var(--sheet)}
+.dv b{display:block;font-size:18px;font-weight:500}.dv small{font-size:14px;color:var(--ok)}
+.dv>svg{margin-left:auto;color:var(--onv)}
+.val{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 8px}
+.val span{font-size:18px}.val strong{font-size:22px;font-weight:500;color:var(--pri)}
+.ch svg{width:100%;height:auto;display:block}
+.cap{font-size:13px;color:var(--onv);margin-top:6px}
+.land .dv{padding-bottom:8px}.land .val{padding:8px 0 2px}
+@media(prefers-reduced-motion:reduce){.ph,.ph *,.sw,.sw::after{transition:none}}
+</style>
+</head>
+<body>
+<section class="band">
+<h1>Fresh colours, same layout</h1>
+<p class="lead">Pick a palette and compare it against your current colours. Layout and spacing are unchanged — only colour tokens differ.</p>
+<div class="bar" id="presets"></div>
+<div class="bar">
+<button class="tog" id="black" aria-pressed="false"><span class="sw"></span>Pure black background (dark)</button>
+</div>
+<p class="note" id="desc"></p>
+</section>
+<section class="band" style="padding-top:0"><div class="phones" id="phones"></div><h2 style="margin-top:36px">Landscape</h2><div class="lands" id="lands"></div></section>
+<section class="band cols">
+<div><h2>What changed</h2><ul class="why">
+<li><b>Neutral surfaces.</b> Top bar, cards and nav share one cool or warm grey family instead of purple-tinted greys on black, so dark mode stops looking muddy.</li>
+<li><b>One accent.</b> The location link, power button, slider and nav pill all use the primary colour — no more blue link next to purple buttons.</li>
+<li><b>Light-on state.</b> A lit bulb gets a warm glow and a faintly tinted card, so on/off reads at a glance.</li>
+<li><b>Offline is a state, not "disabled".</b> "Waiting for state" gets a status colour and dot instead of washed-out grey.</li>
+<li><b>Sensor sheet.</b> Chart line, fill and latest-value dot use the primary colour; "Connected" and the online dot share one success green; the sheet gets its own surface over a softer scrim. Chart values are sample data.</li>
+<li><b>Tonal settings icons.</b> Soft containers with coloured glyphs replace five loud solid circles.</li>
+</ul>
+<h2 style="margin-top:24px">Tokens</h2><div class="tokens" id="tokens"></div></div>
+<div><h2>Jetpack Compose</h2><button class="copy" id="copy">Copy Kotlin</button><pre id="code"></pre></div>
+</section>
+<script>
+{
+const P={
+home:'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+dev:'M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z',
+list:'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+gear:'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
+edit:'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+right:'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+down:'M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z',
+drop:'M7 10l5 5 5-5z',
+bulb:'M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z',
+power:'M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z',
+toggle:'M17 7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h10c2.76 0 5-2.24 5-5s-2.24-5-5-5zm0 8c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z',
+restart:'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
+timer:'M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z',
+wifi:'M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z',
+dash:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
+pin:'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z',
+pal:'M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',
+chart:'M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z',
+info:'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
+back:'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
+chip:'M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z',
+sq:'M6 4h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2zm0 2v12h12V6z',
+bars:'M7 5h2v14H7zm4 0h2v14h-2zm4 0h2v14h-2z',
+sig:'M2 22h20V2z'};
+const I=(k)=>`<svg viewBox="0 0 24 24"><path d="${P[k]}"/></svg>`;
+
+// Each theme: light (L) and dark (D) tokens. icons = [dashboards, locations, appearance, chart, about]
+const T=[
+{id:'current',name:'Current',desc:'Your app today (default Material 3 baseline purple). Use it as the "before" reference.',solid:true,
+L:{sheet:'#f7f2fa',ok:'#2e9e4f',scrim:'rgba(0,0,0,.32)',bg2:'#f3f1f6',top:'#f3f1f6',topline:'#e4e1e8',card:'#ffffff',cardOn:'#ffffff',cardline:'transparent',on:'#1d1b20',onv:'#49454f',pri:'#5845a0',onpri:'#ffffff',pcon:'#e8def8',onpcon:'#1d192b',link:'#1e5bb5',warm:'#f6a821',glow:'transparent',wait:'#9a979f',offname:'#8f8c94',pwoff:'#e9e8ec',pwoffi:'#c7c5cb',div:'#e0dee4',sicon:'#a39fb0',navbg:'#f3f1f6',navlbl:'#49454f',navi:'#1d1b20',dotd:'none',icons:['#4285f4','#34a853','#9c6bff','#f08a3c','#8e8e93']},
+D:{sheet:'#1d1b20',ok:'#3dba5e',scrim:'rgba(0,0,0,.55)',bg2:'#000000',top:'#2b2930',topline:'#3a3740',card:'#1d1b20',cardOn:'#1d1b20',cardline:'transparent',on:'#e6e0e9',onv:'#cac4d0',pri:'#d0bcff',onpri:'#381e72',pcon:'#4a4458',onpcon:'#e8def8',link:'#a8c7fa',warm:'#ffc107',glow:'transparent',wait:'#6d6a72',offname:'#77737c',pwoff:'#1a191d',pwoffi:'#4a474f',div:'#3a373f',sicon:'#7d7890',navbg:'#000000',navlbl:'#cac4d0',navi:'#e6e0e9',dotd:'none',icons:['#4285f4','#34a853','#9c6bff','#f08a3c','#8e8e93']}},
+{id:'amber',name:'Graphite & Amber',desc:'Recommended. Warm amber accent that literally reads as "light", on neutral graphite. Fits a lighting / smart-home app best.',
+L:{sheet:'#ffffff',ok:'#1f8a5b',scrim:'rgba(28,27,25,.38)',bg2:'#f6f5f2',top:'#f6f5f2',topline:'#e6e3dc',card:'#ffffff',cardOn:'#fff8ec',cardline:'#ebe8e1',on:'#1c1b19',onv:'#62605b',pri:'#a85f00',onpri:'#ffffff',pcon:'#ffe1b3',onpcon:'#3a2400',link:'#a85f00',warm:'#e88f00',glow:'#ffe7bf',wait:'#5b6b82',offname:'#3a3935',pwoff:'#f0eee9',pwoffi:'#a9a59c',div:'#eeebe5',sicon:'#a85f00',navbg:'#ffffff',navlbl:'#62605b',navi:'#3e3c38',dotd:'block',icons:['#2f6fdb','#1f8a5b','#7a54d6','#c7650f','#6b6863']},
+D:{sheet:'#1c1d21',ok:'#5fd3a0',scrim:'rgba(0,0,0,.62)',bg2:'#0f1012',top:'#0f1012',topline:'#1f2125',card:'#191a1d',cardOn:'#221d15',cardline:'#25272b',on:'#eeece8',onv:'#a4a19b',pri:'#ffb547',onpri:'#2b1a00',pcon:'#3d2c10',onpcon:'#ffdca6',link:'#ffb547',warm:'#ffc24d',glow:'#3a2b10',wait:'#8ea3c2',offname:'#d6d3cd',pwoff:'#24262a',pwoffi:'#5f5e5a',div:'#25272b',sicon:'#ffb547',navbg:'#151619',navlbl:'#a4a19b',navi:'#d6d3cd',dotd:'block',icons:['#7fb0ff','#5fd3a0','#b9a0ff','#ffa96b','#a4a19b']}},
+{id:'aurora',name:'Aurora Teal',desc:'Cool, techy teal on blue-green tinted neutrals. Clean and calm, good if you add sensors and charts.',
+L:{sheet:'#ffffff',ok:'#0e8a5f',scrim:'rgba(19,33,32,.38)',bg2:'#f1f6f5',top:'#f1f6f5',topline:'#dde7e5',card:'#ffffff',cardOn:'#f0fbf8',cardline:'#e2ebe9',on:'#132120',onv:'#53676a',pri:'#00796b',onpri:'#ffffff',pcon:'#c4efe5',onpcon:'#00201b',link:'#00796b',warm:'#f2a300',glow:'#ffefc4',wait:'#b0610e',offname:'#2c3b39',pwoff:'#eaf0ef',pwoffi:'#9fb0ad',div:'#e7eeec',sicon:'#00796b',navbg:'#ffffff',navlbl:'#53676a',navi:'#2c3b39',dotd:'block',icons:['#2f6fdb','#0e8a5f','#7a54d6','#c7650f','#5f6e6c']},
+D:{sheet:'#14201f',ok:'#7ae0a8',scrim:'rgba(0,0,0,.62)',bg2:'#0b1213',top:'#0b1213',topline:'#1b2729',card:'#121c1e',cardOn:'#14231f',cardline:'#1f2c2f',on:'#e2eeec',onv:'#91a5a2',pri:'#5ee0c4',onpri:'#003830',pcon:'#0f3f37',onpcon:'#a6f5e3',link:'#5ee0c4',warm:'#ffc24d',glow:'#3a2e10',wait:'#f0a860',offname:'#cfdcda',pwoff:'#1a2628',pwoffi:'#4e5f5d',div:'#1f2c2f',sicon:'#5ee0c4',navbg:'#0f181a',navlbl:'#91a5a2',navi:'#cfdcda',dotd:'block',icons:['#7fb0ff','#5fd3a0','#b9a0ff','#ffa96b','#91a5a2']}},
+{id:'indigo',name:'Midnight Indigo',desc:'Closest to your current purple, but cleaner: true indigo accent, neutral blue-grey surfaces, no muddy greys.',
+L:{sheet:'#ffffff',ok:'#1f8a5b',scrim:'rgba(23,24,38,.38)',bg2:'#f4f5fa',top:'#f4f5fa',topline:'#e1e3ee',card:'#ffffff',cardOn:'#f5f5ff',cardline:'#e4e6f0',on:'#171826',onv:'#5b5e73',pri:'#4f46e5',onpri:'#ffffff',pcon:'#e0e2ff',onpcon:'#16125a',link:'#4f46e5',warm:'#f2a300',glow:'#ffefc4',wait:'#b0610e',offname:'#2d2f40',pwoff:'#eceef5',pwoffi:'#a3a6ba',div:'#eceef5',sicon:'#4f46e5',navbg:'#ffffff',navlbl:'#5b5e73',navi:'#2d2f40',dotd:'block',icons:['#2f6fdb','#1f8a5b','#7a54d6','#c7650f','#666a80']},
+D:{sheet:'#191b28',ok:'#5fd3a0',scrim:'rgba(0,0,0,.62)',bg2:'#0d0e14',top:'#0d0e14',topline:'#1d2030',card:'#161824',cardOn:'#1b1c33',cardline:'#232639',on:'#e7e8f0',onv:'#9a9db2',pri:'#a5b4fc',onpri:'#1e1b4b',pcon:'#2e3366',onpcon:'#dde2ff',link:'#a5b4fc',warm:'#ffc24d',glow:'#3a2e10',wait:'#f0a860',offname:'#d3d5e2',pwoff:'#1f2232',pwoffi:'#545871',div:'#232639',sicon:'#a5b4fc',navbg:'#12131d',navlbl:'#9a9db2',navi:'#d3d5e2',dotd:'block',icons:['#7fb0ff','#5fd3a0','#b9a0ff','#ffa96b','#9a9db2']}}
+];
+
+let cur=T[1],black=false;
+const mix=(c,p,b)=>`color-mix(in srgb, ${c} ${p}%, ${b})`;
+const vars=(t)=>Object.entries(t).filter(([k])=>k!=='icons').map(([k,v])=>`--${k}:${v}`).join(';');
+
+function dash(t){return `
+<div class="tb"><h3>My dashboard${I('drop')}</h3>${I('edit')}</div>
+<div class="body">
+<div class="loc"><div><div class="t" style="color:${t.link}">${I('bulb')}mano lempa</div><small>&lt;3</small></div>${I('right')}</div>
+<div class="sec">deltaco${I('down')}</div>
+<div class="grid"><div class="card on"><div class="row"><span class="ico">${I('bulb')}</span><span class="pw">${I('power')}</span></div>
+<h4>Deltaco Bulb</h4><div class="st">On · 100%</div><div class="sl"><i></i><u></u></div></div></div>
+<div class="sec" style="margin-top:10px">test esp${I('right')}</div>
+<div class="more">${I('down')}</div>
+<div class="grid">
+<div class="card off"><div class="row"><span class="ico">${I('toggle')}</span><span class="pw">${I('power')}</span></div><h4>Relay 1</h4><div class="st"><span class="dot"></span>Waiting for state</div></div>
+<div class="card off"><div class="row"><span class="ico">${I('restart')}</span><span class="pw">${I('power')}</span></div><h4>ESP restart</h4><div class="st"><span class="dot"></span>Waiting for state</div></div></div>
+<div class="list"><div>${I('restart')}Reset Reason<em>—</em></div><div>${I('timer')}Uptime<em>—</em></div><div>${I('wifi')}WiFi Signal Sensor<em>—</em></div></div>
+</div>${nav(0)}`}
+function sett(t,dark){
+const ic=t.icons,c=(i)=>cur.solid?`background:${ic[i]};color:#fff`:`background:${mix(ic[i],dark?18:14,t.card)};color:${ic[i]}`;
+const it=(i,k,b,s)=>`<div class="it"><span class="c" style="${c(i)}">${I(k)}</span><div><b>${b}</b><small>${s}</small></div>${I('right')}</div>`;
+return `<div class="tb"><h3>Settings</h3></div><div class="body" style="padding-top:16px">
+<div class="grp">${it(0,'dash','Dashboards','1 dashboard · default: My dashboard')}${it(1,'pin','Locations','1 location · 5 devices')}</div>
+<div class="grp">${it(2,'pal','Appearance','System theme · black background · navigation labels on')}${it(3,'chart','Chart','Straight line · 5 min · 170 dp')}</div>
+<div class="grp">${it(4,'info','About','Version 0.12.0-dirty')}</div></div>${nav(3)}`}
+function nav(s){const n=[['home','Dashboard'],['dev','Devices'],['list','Discover'],['gear','Settings']];
+return `<div class="nav">${n.map(([k,l],i)=>`<a class="${i===s?'sel':''}"><span>${I(k)}</span>${l}</a>`).join('')}</div><div class="ges">${I('bars')}${I('sq')}${I('back')}</div>`}
+function tok(t,dark){const o={...t};if(dark&&black&&!cur.solid){o.bg2='#000000';o.top='#000000';o.navbg='#000000';o.topline=t.cardline}return o}
+function phone(t,dark,kind,label){
+return `<div class="ph-wrap"><div class="scale"><div class="ph" style="${vars(t)}"><div class="sb"><span>23:09</span><span>${I('wifi')}${I('sig')}<em class="bat">45</em></span></div>${kind==='s'?sett(t,dark):dash(t)}${kind==='x'?sheet(t,0):''}</div></div><b>${label}</b></div>`}
+function rail(s){const n=[['home','Dashboard'],['dev','Devices'],['list','Discover'],['gear','Settings']];
+return `<div class="rail">${n.map(([k,l],i)=>`<a class="${i===s?'sel':''}"><span>${I(k)}</span>${l}</a>`).join('')}</div>`}
+function strip(h){return h.replace(/<div class="nav">[\s\S]*$/,'')}
+function land(t,dark,kind,label){const inner=strip(kind==='s'?sett(t,dark):dash(t))+(kind==='x'?sheet(t,1):'');
+return `<div class="sl-wrap"><div class="scaleL"><div class="ph land" style="${vars(t)}">${rail(kind==='s'?3:0)}<div class="main"><div class="sb"><span>23:09</span><span>${I('wifi')}${I('sig')}<em class="bat">45</em></span></div>${inner}</div></div></div><b>${label}</b></div>`}
+function fit(){document.querySelectorAll('.scaleL').forEach(w=>w.firstElementChild.style.setProperty('--k',w.clientWidth/796))}
+new ResizeObserver(fit).observe(document.body);
+const DATA=[111.2,111.5,111.4,111.9,112.1,111.8,111.6,112.3,112.0,111.7,111.9,112.0];
+function chart(t,W,H){const L=40,R=8,T=8,B=24,lo=110.8,hi=112.6,x=i=>L+i*(W-L-R)/(DATA.length-1),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+const pts=DATA.map((v,i)=>[x(i),y(v)]),ln='M'+pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join('L'),id='g'+Math.random().toString(36).slice(2,7);
+const grid=[112.5,111.9,111.3].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${t.div}" stroke-dasharray="4 5"/><text x="0" y="${y(v)+4}" fill="${t.onv}" font-size="12">${v}</text>`).join('');
+const [ex,ey]=pts[pts.length-1];
+return `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.pri}" stop-opacity=".28"/><stop offset="1" stop-color="${t.pri}" stop-opacity="0"/></linearGradient></defs>${grid}
+<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="${t.onv}" stroke-opacity=".45"/>
+<path d="${ln}L${ex},${H-B}L${L},${H-B}Z" fill="url(#${id})"/><path d="${ln}" fill="none" stroke="${t.pri}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="${ex}" cy="${ey}" r="9" fill="${t.pri}" fill-opacity=".22"/><circle cx="${ex}" cy="${ey}" r="5" fill="${t.pri}" stroke="${t.sheet}" stroke-width="2"/>
+<text x="${L}" y="${H-5}" fill="${t.onv}" font-size="12">23:30</text><text x="${W-R}" y="${H-5}" fill="${t.onv}" font-size="12" text-anchor="end">now</text></svg>`}
+function sheet(t,land){return `<div class="scrim"></div><div class="sheet"><div class="hdl"></div>
+<div class="dv"><span class="c">${I('chip')}</span><div><b>power-plug-02</b><small>Connected</small></div>${I('right')}</div>
+<div class="val"><span>BL0937 Voltage</span><strong>112.0 V</strong></div>
+<div class="ch">${land?chart(t,620,150):chart(t,320,250)}</div>${land?'':'<div class="cap">12 values · last 5 min</div>'}</div>`}
+function render(){
+const L=cur.L,D=tok(cur.D,true);
+document.getElementById('phones').innerHTML=phone(L,0,'d','Dashboard · light')+phone(D,1,'d','Dashboard · dark')+phone(L,0,'s','Settings · light')+phone(D,1,'s','Settings · dark')+phone(L,0,'x','Sensor details · light')+phone(D,1,'x','Sensor details · dark');
+document.getElementById('lands').innerHTML=land(L,0,'d','Dashboard · light')+land(D,1,'d','Dashboard · dark')+land(L,0,'s','Settings · light')+land(D,1,'s','Settings · dark')+land(L,0,'x','Sensor details · light')+land(D,1,'x','Sensor details · dark');fit();
+document.getElementById('desc').textContent=cur.desc;
+document.querySelectorAll('#presets .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===cur.id));
+const keys=[['pri','primary'],['onpri','onPrimary'],['pcon','primaryContainer'],['onpcon','onPrimaryContainer'],['bg2','background'],['card','surfaceContainer (cards)'],['cardOn','active card'],['on','onSurface'],['onv','onSurfaceVariant'],['cardline','outlineVariant'],['warm','bulb on'],['wait','waiting / offline']];
+document.getElementById('tokens').innerHTML=keys.map(([k,n])=>`<div class="tk"><i style="background:${L[k]}"></i><i style="background:${D[k]}"></i><div>${n}<br><code>${L[k]} / ${D[k]}</code></div></div>`).join('');
+document.getElementById('code').textContent=kotlin(L,D);
+}
+const hx=(c)=>c==='transparent'?'0x00000000':'0xFF'+c.slice(1).toUpperCase();
+function scheme(fn,t){return `val ${fn} = ${fn==='LightColors'?'lightColorScheme':'darkColorScheme'}(
+    primary = Color(${hx(t.pri)}),
+    onPrimary = Color(${hx(t.onpri)}),
+    primaryContainer = Color(${hx(t.pcon)}),
+    onPrimaryContainer = Color(${hx(t.onpcon)}),
+    secondaryContainer = Color(${hx(t.pcon)}),      // nav bar indicator
+    onSecondaryContainer = Color(${hx(t.onpcon)}),
+    tertiary = Color(${hx(t.warm)}),                // bulb "on"
+    tertiaryContainer = Color(${hx(t.glow)}),
+    background = Color(${hx(t.bg2)}),
+    onBackground = Color(${hx(t.on)}),
+    surface = Color(${hx(t.top)}),                  // top bar
+    onSurface = Color(${hx(t.on)}),
+    onSurfaceVariant = Color(${hx(t.onv)}),
+    surfaceContainer = Color(${hx(t.navbg)}),       // bottom nav
+    surfaceContainerHigh = Color(${hx(t.card)}),    // cards
+    surfaceContainerHighest = Color(${hx(t.pwoff)}),// idle power button
+    outline = Color(${hx(t.topline)}),
+    outlineVariant = Color(${hx(t.cardline)}),
+)`}
+function kotlin(L,D){return `// ${cur.name} — ui/theme/Color.kt
+${scheme('LightColors',L)}
+
+${scheme('DarkColors',D)}
+
+// Extra semantic colours (not in ColorScheme)
+object AppColors {
+    val ActiveCardLight = Color(${hx(L.cardOn)});  val ActiveCardDark = Color(${hx(D.cardOn)})
+    val OnlineLight = Color(${hx(L.ok)});       val OnlineDark = Color(${hx(D.ok)})
+    val SheetLight = Color(${hx(L.sheet)});      val SheetDark = Color(${hx(D.sheet)})
+    val WaitingLight = Color(${hx(L.wait)});      val WaitingDark = Color(${hx(D.wait)})
+    // Settings icons: glyph colour; container = glyph @ 14–18% over card
+    val SettingsIconsLight = listOf(${L.icons.map(hx).map(x=>`Color(${x})`).join(', ')})
+    val SettingsIconsDark = listOf(${D.icons.map(hx).map(x=>`Color(${x})`).join(', ')})
+}`}
+document.getElementById('presets').innerHTML=T.map(t=>`<button class="chip" data-id="${t.id}"><span class="dots"><i style="background:${t.L.pri}"></i><i style="background:${t.D.pri}"></i><i style="background:${t.D.bg2}"></i></span>${t.name}</button>`).join('');
+document.getElementById('presets').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cur=T.find(t=>t.id===b.dataset.id);render()});
+const bk=document.getElementById('black');bk.addEventListener('click',()=>{black=!black;bk.setAttribute('aria-pressed',black);render()});
+document.getElementById('copy').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(document.getElementById('code').textContent);e.target.textContent='Copied'}catch(_){e.target.textContent='Select and copy manually'}setTimeout(()=>e.target.textContent='Copy Kotlin',1600)});
+render();
+}
+</script>
+</body>
+</html>

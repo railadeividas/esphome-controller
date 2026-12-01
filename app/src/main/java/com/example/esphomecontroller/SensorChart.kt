@@ -104,7 +104,7 @@ fun BinaryTimelinePanel(entity: Entity, settings: ChartSettings) {
     var window by remember(settings.windowSeconds) { mutableIntStateOf(settings.windowSeconds) }
     val view = remember(version, now, window) { chartWindow(history.points, window, now) }
     val scheme = MaterialTheme.colorScheme
-    val onColor = if (scheme.surface.luminance() < 0.5f) Color(0xFFFFC107) else Color(0xFFF9A825)
+    val onColor = LocalAppColors.current.warm
     val muted = scheme.onSurfaceVariant
     val caption = MaterialTheme.typography.bodySmall
 
@@ -169,6 +169,7 @@ private fun WindowChips(window: Int, onPick: (Int) -> Unit) {
 @Composable
 private fun ChartCanvas(view: ChartWindow, settings: ChartSettings, deviceClass: String, platform: Platform.Sensor, fmt: (Float) -> String, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
+    val sheet = LocalAppColors.current.sheet
     val lineColor = when (settings.color) {
         ChartColor.PRIMARY -> scheme.primary
         ChartColor.DEVICE_CLASS -> deviceClassColor(deviceClass)?.let { Color(it) } ?: scheme.primary
@@ -239,12 +240,13 @@ private fun ChartCanvas(view: ChartWindow, settings: ChartSettings, deviceClass:
         }
         if (settings.fill) {
             val area = Path().apply { addPath(line); lineTo(pts.last().x, bottom); lineTo(pts.first().x, bottom); close() }
-            drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.35f), lineColor.copy(alpha = 0f)), startY = top, endY = bottom))
+            drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0f)), startY = top, endY = bottom))
         }
         drawPath(line, lineColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         val last = pts[pts.size - 2]
-        drawCircle(lineColor.copy(alpha = 0.2f), 8.dp.toPx(), last)
-        drawCircle(lineColor, 4.dp.toPx(), last)
+        drawCircle(lineColor.copy(alpha = 0.22f), 9.dp.toPx(), last)
+        drawCircle(lineColor, 5.dp.toPx(), last)
+        drawCircle(sheet, 5.dp.toPx(), last, style = Stroke(2.dp.toPx()))
 
         scrubX?.let { raw ->
             val sx = raw.coerceIn(left, right)

@@ -14,6 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -75,10 +78,10 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     val dark = when (store.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val view = LocalView.current
     SideEffect { WindowCompat.getInsetsController(activity.window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
-    // OLED mode: black page and navigation bar, slightly darker cards that still stand out.
-    val black = dark && store.pureBlack
-    val colors = if (dark) darkColorScheme(primary = Color(0xFFCCBEFF), onPrimary = Color(0xFF302269), secondary = Color(0xFFCCC2DF), background = if (black) Color.Black else Color(0xFF15141B), surface = if (black) Color(0xFF1B1A21) else Color(0xFF24232C), surfaceVariant = Color(0xFF49454F))
-        else lightColorScheme(primary = Color(0xFF5545A0), secondary = Color(0xFF65558F), background = Color(0xFFF2F1F7), surface = Color.White, surfaceVariant = Color(0xFFE9E7F0))
+    // Colour style from Settings › Appearance (Palette.kt); "Pure black background" makes the page, header and navigation
+    // black in the dark theme while cards and sheets keep their colours.
+    val palette = store.style.palette(dark, store.pureBlack)
+    val colors = remember(palette) { palette.colorScheme() }
 
     fun edit(device: LocationStore.Device, new: Boolean) { editing = device; isNew = new }
 
@@ -98,7 +101,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
 
     val overlays = remember { OverlayHost() }
     MaterialTheme(colorScheme = colors) {
-      CompositionLocalProvider(LocalOverlayHost provides overlays) {
+      CompositionLocalProvider(LocalOverlayHost provides overlays, LocalAppColors provides palette) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           BoxWithConstraints(Modifier.fillMaxSize()) {
             // Insets, applied once here (see AGENTS.md › System bars, keyboard and windows):
@@ -123,13 +126,19 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
               // Navigation rail: page background, reaching the screen edge; items inside the start inset, spread over the full
               // height between the status bar and the bottom inset (gesture handle or keyboard).
               if (showRail) Column(
-                  Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                  Modifier.fillMaxHeight().background(palette.navBackground)
+                      .drawBehind { drawLine(palette.topLine, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }
+                      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
                       .width(RailWidth).padding(vertical = 8.dp).selectableGroup(),
                   horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = RailArrangement,
               ) {
                   destinations.forEach { (target, label, icon) ->
                       NavigationRailItem(
                           selected = page == target, onClick = { open(target) },
+                          colors = NavigationRailItemDefaults.colors(
+                              selectedIconColor = palette.onPrimaryContainer, selectedTextColor = palette.onSurface, indicatorColor = palette.primaryContainer,
+                              unselectedIconColor = palette.navIcon, unselectedTextColor = palette.navLabel,
+                          ),
                           icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
                           label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) } } else null,
                           modifier = Modifier.width(RailWidth),
@@ -161,11 +170,15 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                 }
               }
                 // A slimmer bar than Material's 80 dp NavigationBar: 64 dp with labels, 40 dp with icons only (the 32 dp indicator plus the same small gap).
-                if (showBar) Surface(Modifier.fillMaxWidth(), color = if (black) Color.Black else MaterialTheme.colorScheme.surface, tonalElevation = if (black) 0.dp else 3.dp) {
+                if (showBar) Surface(Modifier.fillMaxWidth().drawBehind { drawLine(palette.topLine, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) }, color = palette.navBackground) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (store.navLabels) 64.dp else 40.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                         destinations.forEach { (target, label, icon) ->
                             NavigationBarItem(
                                 selected = page == target, onClick = { open(target) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = palette.onPrimaryContainer, selectedTextColor = palette.onSurface, indicatorColor = palette.primaryContainer,
+                                    unselectedIconColor = palette.navIcon, unselectedTextColor = palette.navLabel,
+                                ),
                                 icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
                                 label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall) } } else null,
                             )

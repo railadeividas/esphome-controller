@@ -42,6 +42,9 @@ class LocationStore(private val prefs: SharedPreferences) {
     /** Pure black background in the dark theme, for OLED screens. */
     var pureBlack by mutableStateOf(prefs.getBoolean("pureBlack", true)); private set
     fun changePureBlack(value: Boolean) { pureBlack = value; prefs.edit().putBoolean("pureBlack", value).apply() }
+    /** Colour style (Settings › Appearance), saved by key; Graphite & Amber by default. */
+    var style by mutableStateOf(AppStyle.of(prefs.getString("style", null))); private set
+    fun changeStyle(value: AppStyle) { style = value; prefs.edit().putString("style", value.key).apply() }
     /** Look of the live sensor chart in the controls sheet (Settings › Chart). */
     var chart by mutableStateOf(com.example.esphomecontroller.api.ChartSettings.decode(prefs.getString("chart", null))); private set
     fun changeChart(value: com.example.esphomecontroller.api.ChartSettings) { chart = value; prefs.edit().putString("chart", com.example.esphomecontroller.api.ChartSettings.encode(value)).apply() }

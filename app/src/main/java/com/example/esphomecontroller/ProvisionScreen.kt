@@ -106,7 +106,7 @@ private fun BluetoothSection(adapter: BluetoothAdapter, onSelect: (ImprovDevice)
         )
     }
     devices.forEach { d ->
-        Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+        Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
             AppListRow(d.name, stateSummary(d.state), leading = { CircleIcon(Icons.Default.Bluetooth, MaterialTheme.colorScheme.primary) }, onClick = { scanner.stop(); onSelect(d) }, chevron = true)
         }
     }
@@ -136,7 +136,7 @@ private fun QrSection(onFinished: () -> Unit) {
             .addOnFailureListener { if (it !is com.google.android.gms.common.api.ApiException || it.statusCode != 13) message = "Could not scan: ${it.localizedMessage ?: "scanner unavailable"}." }
     }
     PageSectionTitle("QR code", Modifier.padding(top = GroupGap))
-    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
         AppListRow("Scan Wi-Fi Easy Connect code", "Join the device to the Wi-Fi network this phone is on", leading = { CircleIcon(Icons.Default.QrCodeScanner, MaterialTheme.colorScheme.primary) }, onClick = ::scan, chevron = true)
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

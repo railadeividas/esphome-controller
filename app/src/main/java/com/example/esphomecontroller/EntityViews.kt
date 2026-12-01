@@ -2,12 +2,14 @@
 
 package com.example.esphomecontroller
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
@@ -112,25 +114,32 @@ fun EntityIcon(entity: Entity, modifier: Modifier = Modifier, size: Dp = 24.dp, 
 }
 
 /**
- * Icon colour that shows on/off at a glance, like Home Assistant: lights and switches amber when on, fans cyan,
- * grey when off or unknown. Entities without on/off use the theme's primary colour.
+ * Icon colour that shows on/off at a glance: lights, switches and fans in the palette's warm colour when on, muted
+ * when off or unknown. Entities without on/off use the theme's primary colour.
  */
 @Composable
 fun entityTint(entity: Entity): Color {
     val p = entity.platform
     if (!p.isToggle) return MaterialTheme.colorScheme.primary
-    if (isOn(entity.state) != true) return MaterialTheme.colorScheme.onSurfaceVariant
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    return when (p) {
-        is Platform.Fan -> if (dark) Color(0xFF26C6DA) else Color(0xFF00ACC1)
-        else -> if (dark) Color(0xFFFFC107) else Color(0xFFF9A825)
-    }
+    return if (isOn(entity.state) == true) LocalAppColors.current.warm else MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-/** The card look used across the app: theme surface (not Material's default grey), 16 dp corners, 1 dp elevation. */
+/** Whether a tile shows its entity as on: a toggle that reports on gets the warm card and glowing icon. */
+private fun Entity.shownOn() = platform.isToggle && isOn(state) == true
+
+/** Draws the palette's warm glow as a [diameter] circle behind an entity icon that is on. */
+@Composable
+private fun Modifier.onGlow(on: Boolean, diameter: Dp): Modifier {
+    if (!on) return this
+    val glow = LocalAppColors.current.glow
+    return drawBehind { drawCircle(glow, diameter.toPx() / 2) }
+}
+
+/** The card look used across the app: the palette's card colour, 16 dp corners, flat with a 1 dp border. */
 val AppCardShape = RoundedCornerShape(16.dp)
-@Composable fun appCardColors() = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-@Composable fun appCardElevation() = CardDefaults.cardElevation(defaultElevation = 1.dp)
+@Composable fun appCardColors(container: Color = LocalAppColors.current.card) = CardDefaults.cardColors(containerColor = container)
+@Composable fun appCardElevation() = CardDefaults.cardElevation(defaultElevation = 0.dp)
+@Composable fun appCardBorder() = BorderStroke(1.dp, LocalAppColors.current.cardLine)
 
 private val Platform.isToggle get() = this is Platform.Light || this == Platform.Switch || this is Platform.Fan
 /** Platforms whose current value is shown as text next to the icon or name. */
@@ -196,11 +205,13 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
     val send = Sender(session, live, isCommandReady(session.isConnected, live) && !LocalEntityStyle.current.readOnly) { if (style.pendingSpinner) pending = true }
     val p = entity.platform
     val touch = Modifier.itemGestures(gestures.takeIf { overlay == null }, p, ripple = false) { send(Command.SetOn(isOn(live?.state) != true)) }
-    Card(modifier.heightIn(min = 142.dp).then(touch),shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    val palette = LocalAppColors.current
+    val shownOn = entity.shownOn()
+    Card(modifier.heightIn(min = 142.dp).then(touch),shape = AppCardShape, colors = appCardColors(if (shownOn) palette.cardOn else palette.card), elevation = appCardElevation(), border = appCardBorder()) {
       Box {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(entity, size = TileIconSize)
+                EntityIcon(entity, Modifier.onGlow(shownOn, TileIconSize + 12.dp), size = TileIconSize)
                 // In edit mode the tools replace the power button or value, so they never cover them.
                 if (overlay != null) {
                     Spacer(Modifier.weight(1f))
@@ -215,7 +226,7 @@ fun EntityTile(entity: Entity, session: ControlSession?, live: Entity?, modifier
                     Text(displayValue(entity) ?: "—", textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 }
             }
-            Text(entity.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+            Text(entity.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, color = if (p.isToggle && !shownOn) palette.offName else Color.Unspecified)
             deviceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             when (p) {
                 is Platform.Light -> if (p.supportsBrightness) BrightnessSlider(entity, send) else Caption(onOffText(entity))
@@ -251,16 +262,17 @@ fun CompactTile(entity: Entity, session: ControlSession?, live: Entity?, modifie
     val p = entity.platform
     val on = isOn(entity.state) == true
     val touch = Modifier.itemGestures(gestures.takeIf { overlay == null }, p, ripple = false) { send(Command.SetOn(isOn(live?.state) != true)) }
-    val colors = if (p.isToggle && on) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else appCardColors()
-    Card(modifier.heightIn(min = 64.dp).then(touch),shape = AppCardShape, colors = colors, elevation = appCardElevation()) {
+    val palette = LocalAppColors.current
+    val colors = appCardColors(if (entity.shownOn()) palette.cardOn else palette.card)
+    Card(modifier.heightIn(min = 64.dp).then(touch),shape = AppCardShape, colors = colors, elevation = appCardElevation(), border = appCardBorder()) {
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(entity, size = 24.dp)
+                EntityIcon(entity, Modifier.onGlow(entity.shownOn(), 34.dp), size = 24.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(entity.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entity.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (p.isToggle && !on) palette.offName else Color.Unspecified)
                     deviceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(compactState(entity, style.brightnessPercent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Caption(compactState(entity, style.brightnessPercent))
                 }
                 if (pending) CircularProgressIndicator(Modifier.padding(start = 6.dp).size(14.dp), strokeWidth = 2.dp)
                 overlay?.let { Box { it() } }
@@ -340,7 +352,7 @@ fun CompactControlRow(entity: Entity, session: ControlSession?, live: Entity?, d
 /** Device page row: name on the left, value or main control on the right, secondary controls below. */
 @Composable
 fun EntityDetailRow(entity: Entity, session: ControlSession?, live: Entity?) {
-    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) { EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) { EntityControls(entity, session, live, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 }
 
 /**
@@ -366,7 +378,12 @@ private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live:
                     Platform.Button -> PressButton(entity, send)
                     is Platform.Unsupported -> UnsupportedCaption(p)
                     is Platform.Number -> Unit
-                    else -> Text(displayValue(entity) ?: "—", Modifier.weight(1f).padding(start = 12.dp), textAlign = TextAlign.End)
+                    // In the controls sheet (with a chart) the value stands out in the accent colour, like the chart line.
+                    else -> Text(
+                        displayValue(entity) ?: "—", Modifier.weight(1f).padding(start = 12.dp), textAlign = TextAlign.End,
+                        style = if (chart != null) MaterialTheme.typography.titleLarge else LocalTextStyle.current,
+                        color = if (chart != null) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                    )
                 }
             }
             when (p) {
@@ -397,7 +414,7 @@ private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live:
 private fun onOffText(entity: Entity) = when (isOn(entity.state)) { true -> "On"; false -> "Off"; null -> if (entity.state == EntityState.Missing) "Unknown" else "Waiting for state" }
 
 @Composable
-private fun Caption(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Caption(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun UnsupportedCaption(p: Platform.Unsupported) = Caption("${p.platform} · not supported yet")
@@ -425,10 +442,12 @@ private fun PowerButton(entity: Entity, live: Entity?, send: Sender) {
     FilledTonalIconButton(
         enabled = send.ready,
         onClick = { send(Command.SetOn(isOn(live?.state) != true)) },
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-        ),
+        colors = LocalAppColors.current.let { c ->
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (on) c.primary else c.powerOff, contentColor = if (on) c.onPrimary else c.powerOffIcon,
+                disabledContainerColor = if (on) c.primary.copy(alpha = 0.5f) else c.powerOff, disabledContentColor = if (on) c.onPrimary else c.powerOffIcon,
+            )
+        },
     ) { Icon(Icons.Default.PowerSettingsNew, contentDescription = if (on) "Turn ${entity.name} off" else "Turn ${entity.name} on") }
 }
 

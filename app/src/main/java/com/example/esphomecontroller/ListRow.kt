@@ -12,6 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,11 +36,11 @@ val ListIconSize = 38.dp
 /** Where row text starts: the row's start padding, its icon and the gap after it. Inset dividers start here. */
 val ListTextInset = 16.dp + ListIconSize + 16.dp
 
-/** A white icon in a filled circle, for the start of an [AppListRow]. */
+/** A tonal icon for the start of an [AppListRow]: the glyph in [color] on a soft circle of the same colour. */
 @Composable
 fun CircleIcon(icon: ImageVector, color: Color) =
-    Box(Modifier.size(ListIconSize).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+    Box(Modifier.size(ListIconSize).background(LocalAppColors.current.tonal(color), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
     }
 
 /**
@@ -47,6 +51,8 @@ fun CircleIcon(icon: ImageVector, color: Color) =
 fun AppListRow(
     title: String, summary: String?, leading: @Composable () -> Unit,
     onClick: (() -> Unit)? = null, chevron: Boolean = false, summaryIsError: Boolean = false,
+    /** Shows the end of [summary] (e.g. "Connected") in this colour, the rest stays muted. */
+    summaryHighlight: Pair<String, Color>? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -58,7 +64,10 @@ fun AppListRow(
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!summary.isNullOrBlank()) Text(
-                summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                summaryHighlight?.takeIf { !summaryIsError && summary.endsWith(it.first) }?.let { (part, color) ->
+                    buildAnnotatedString { append(summary.dropLast(part.length)); withStyle(SpanStyle(color = color)) { append(part) } }
+                } ?: AnnotatedString(summary),
+                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (summaryIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

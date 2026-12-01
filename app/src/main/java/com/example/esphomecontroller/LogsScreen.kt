@@ -146,7 +146,7 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: (
         }
     }
 
-    Card(Modifier.fillMaxSize().padding(bottom = PageGap), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation()) {
+    Card(Modifier.fillMaxSize().padding(bottom = PageGap), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
         Box(Modifier.fillMaxSize()) {
             if (visible.isEmpty()) Text(
                 when { source.isNotEmpty() -> "No lines match the filters."; session.isConnected -> "Waiting for log messages…"; else -> "Logs appear once the device is connected." },
