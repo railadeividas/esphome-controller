@@ -31,6 +31,7 @@ Rules: do not tap through the UI while the user is using the phone; never trigge
 buttons, sliders) without the user's authorization; prefer long-pressing read-only entities to open sheets; never
 save forms (leave with Cancel/✕); always `restore` after changing rotation or navigation mode.
 """
+import html
 import json
 import os
 import re
@@ -186,7 +187,8 @@ def find(text):
     shell("uiautomator", "dump", "/sdcard/ui.xml")
     xml = shell("cat", "/sdcard/ui.xml")
     for node in re.findall(r"<node [^>]*>", xml):
-        if f'text="{text}"' in node or f'content-desc="{text}"' in node:
+        values = [html.unescape(v) for v in re.findall(r'(?:text|content-desc)="([^"]*)"', node)]  # "&" is "&amp;" in the dump
+        if text in values:
             b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]+)"', node)[1])))
             return b
     return None
@@ -205,9 +207,12 @@ def swipe(direction, times=1):
 
 
 def drag(dy):
-    """Scroll content by about dy pixels (positive: content moves up) with a slow drag, so the list does not fling."""
+    """Scroll content by about dy pixels (positive: content moves up) with a slow drag, so the list does not fling.
+    Never drags less than 15 % of the screen: a slow drag that barely moves is a long-press on whatever is under it."""
     w, h = screen()
     dy = max(-int(h * 0.6), min(int(h * 0.6), dy))
+    if abs(dy) < h * 0.15:
+        dy = int(h * 0.15) if dy >= 0 else -int(h * 0.15)
     y0 = h // 2 + dy // 2
     shell("input", "swipe", str(w // 2), str(y0), str(w // 2), str(y0 - dy), "900")
     time.sleep(1)
@@ -221,13 +226,14 @@ def locate(text, scrolls=8):
     last = None
     for _ in range(scrolls + 1):
         b = find(text)
-        if b and b[1] > h * 0.1 and b[3] < h * 0.82:
-            return b
+        cy = (b[1] + b[3]) // 2 if b else 0
+        if b and h * 0.12 < cy < h * 0.8:
+            return b  # judged by its centre (where the tap goes): tall elements may extend past the safe band
         if b and b == last and b[1] >= 0 and b[3] <= h:
             return b  # did not move when dragged: fixed in place (navigation rail, header), so tap it where it is
         last = b
         if b:
-            drag((b[1] + b[3]) // 2 - h // 2)
+            drag(cy - h // 2)
         else:
             drag(int(h * 0.45))
     die(f"not found on screen: {text}")
