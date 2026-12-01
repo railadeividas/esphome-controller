@@ -227,7 +227,7 @@ fun DashboardSettingsSheet(board: Dashboard, dashboards: DashboardStore, onDismi
             SwitchRow("Show description", "Under the dashboard name", s.showDescription) { set(s.copy(showDescription = it)) }
             SwitchRow("Summary line", "Lights on, open doors and offline devices", s.summaryLine) { set(s.copy(summaryLine = it)) }
 
-            Text("Tiles and rows", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            Text("Tap and long press",style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
             ActionPickerRow("Tap action", s.tapAction, null) { it?.let { a -> set(s.copy(tapAction = a)) } }
             ActionPickerRow("Long-press action", s.longPressAction, null) { it?.let { a -> set(s.copy(longPressAction = a)) } }
             Text("Sections can override these (pencil on the section).",
