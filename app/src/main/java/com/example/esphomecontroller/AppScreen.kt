@@ -147,7 +147,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
               }
             Column(Modifier.weight(1f).fillMaxHeight().statusBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               CompositionLocalProvider(LocalPageBottomInset provides if (showBar) 0.dp else navBelowKeyboard, LocalPageSideInsets provides sideInsets) {
-                Column(Modifier.weight(1f).padding(start = sideInsets.start + 16.dp, end = sideInsets.end + 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+                Column(Modifier.weight(1f).pageBottomFade().padding(start = sideInsets.start + 16.dp, end = sideInsets.end + 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     val setup = editing
                     if (provisioning) ProvisionScreen(onDismiss = { provisioning = false }, onFinished = { provisioning = false; page = Page.DISCOVER; scan.start() })
                     else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->

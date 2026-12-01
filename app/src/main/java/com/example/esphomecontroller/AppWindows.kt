@@ -55,6 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -108,11 +114,34 @@ val LocalPageSideInsets = compositionLocalOf { PageSideInsets() }
 
 /** Content padding for a page's lazy list: [bottom] of breathing room after the last item plus [LocalPageBottomInset]. */
 @Composable
-fun pageContentPadding(top: Dp = 0.dp, bottom: Dp = 20.dp) = PaddingValues(top = top, bottom = bottom + LocalPageBottomInset.current)
+fun pageContentPadding(top: Dp = 0.dp, bottom: Dp = PageFade) = PaddingValues(top = top, bottom = maxOf(bottom, PageFade) + LocalPageBottomInset.current)
 
 /** The same for a `verticalScroll` column: apply after `verticalScroll` so the space is inside the scrolled content. */
 @Composable
-fun Modifier.pageBottomPadding(extra: Dp = 20.dp) = padding(bottom = extra + LocalPageBottomInset.current)
+fun Modifier.pageBottomPadding(extra: Dp = PageFade) = padding(bottom = extra + LocalPageBottomInset.current)
+
+/**
+ * Height of the fade at the bottom of every page: content fades out over this height and is fully gone where the
+ * bottom bar or the system buttons start, so a list that continues below reads as "more below" instead of being
+ * cut off. Page lists end with at least this much space ([pageContentPadding]), so their last item is never faded.
+ */
+val PageFade = 32.dp
+
+/**
+ * Fades this page's content out over [PageFade] above [LocalPageBottomInset] and hides it below (behind the system
+ * buttons). Applied once, by AppScreen to the page area and by [FullScreenDialog]; backgrounds behind the page are not
+ * affected.
+ */
+@Composable
+fun Modifier.pageBottomFade(): Modifier {
+    val inset = LocalPageBottomInset.current
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val end = size.height - inset.toPx()
+        val start = end - PageFade.toPx()
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = start, endY = end), topLeft = Offset(0f, start), size = Size(size.width, size.height - start), blendMode = BlendMode.DstIn)
+    }
+}
 
 /** The system navigation bar's height that is not covered by the keyboard (zero while the keyboard is open). */
 @Composable
@@ -158,7 +187,7 @@ fun FullScreenDialog(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         CompositionLocalProvider(LocalPageBottomInset provides navigationBarBelowKeyboard()) {
             Column(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding().then(modifier),
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding().pageBottomFade().then(modifier),
                 verticalArrangement = verticalArrangement,
                 content = content,
             )
