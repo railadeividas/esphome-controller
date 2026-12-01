@@ -24,6 +24,8 @@ data class ChartSettings(
     val windowChips: Boolean = true,
     val stats: Boolean = true,
     val scrub: Boolean = true,
+    /** On/off timeline under binary sensors. */
+    val binaryTimeline: Boolean = true,
 ) {
     companion object {
         /** Window choices in seconds, with chip labels; 0 = All. */
@@ -36,7 +38,7 @@ data class ChartSettings(
 
         fun encode(s: ChartSettings): String = JSONObject()
             .put("line", s.line.name).put("color", s.color.name).put("window", s.windowSeconds).put("height", s.heightDp)
-            .put("fill", s.fill).put("grid", s.grid).put("axis", s.axis).put("chips", s.windowChips).put("stats", s.stats).put("scrub", s.scrub)
+            .put("fill", s.fill).put("grid", s.grid).put("axis", s.axis).put("chips", s.windowChips).put("stats", s.stats).put("scrub", s.scrub).put("timeline", s.binaryTimeline)
             .toString()
 
         /** Unknown or missing values fall back to the defaults, so a damaged preference never breaks the sheet. */
@@ -50,6 +52,7 @@ data class ChartSettings(
                 heightDp = o.optInt("height", d.heightDp).coerceIn(MIN_HEIGHT, MAX_HEIGHT),
                 fill = o.optBoolean("fill", d.fill), grid = o.optBoolean("grid", d.grid), axis = o.optBoolean("axis", d.axis),
                 windowChips = o.optBoolean("chips", d.windowChips), stats = o.optBoolean("stats", d.stats), scrub = o.optBoolean("scrub", d.scrub),
+                binaryTimeline = o.optBoolean("timeline", d.binaryTimeline),
             )
         }
     }
@@ -113,4 +116,36 @@ fun deviceClassColor(deviceClass: String): Long? = when (deviceClass.lowercase()
     "illuminance" -> 0xFFFFD54F
     "pm25", "pm10", "pm1", "carbon_dioxide", "volatile_organic_compounds", "aqi" -> 0xFFBA68C8
     else -> null
+}
+
+/** Intervals (start to end, epoch ms) during which a 1/0 series in [w] is on, clipped to the window. */
+fun onSegments(w: ChartWindow): List<Pair<Long, Long>> {
+    val out = mutableListOf<Pair<Long, Long>>()
+    w.points.forEachIndexed { i, p ->
+        if (p.value < 0.5f) return@forEachIndexed
+        val start = maxOf(p.time, w.start)
+        val end = minOf(w.points.getOrNull(i + 1)?.time ?: w.end, w.end)
+        if (end > start) out += start to end
+    }
+    return out
+}
+
+/** "12 s ago", "3 min ago", "1.5 h ago" for an age in ms. */
+fun agoText(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return when {
+        s < 60 -> "$s s ago"
+        s < 3600 -> "${s / 60} min ago"
+        else -> String.format(java.util.Locale.ROOT, "%.1f h ago", s / 3600.0)
+    }
+}
+
+/** A duration such as "45 s", "3 min 20 s" or "1 h 5 min". */
+fun durationText(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return when {
+        s < 60 -> "$s s"
+        s < 3600 -> if (s % 60 == 0L) "${s / 60} min" else "${s / 60} min ${s % 60} s"
+        else -> if (s / 60 % 60 == 0L) "${s / 3600} h" else "${s / 3600} h ${s / 60 % 60} min"
+    }
 }

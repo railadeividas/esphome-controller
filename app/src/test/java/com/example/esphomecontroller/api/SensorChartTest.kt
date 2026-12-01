@@ -5,8 +5,9 @@ import org.junit.Test
 
 class SensorChartTest {
     @Test fun settingsRoundTripAndDefaults() {
-        val custom = ChartSettings(ChartLine.STEP, ChartColor.DEVICE_CLASS, 900, 120, fill = true, grid = false, axis = false, windowChips = false, stats = false, scrub = false)
+        val custom = ChartSettings(ChartLine.STEP, ChartColor.DEVICE_CLASS, 900, 120, fill = true, grid = false, axis = false, windowChips = false, stats = false, scrub = false, binaryTimeline = false)
         assertEquals(custom, ChartSettings.decode(ChartSettings.encode(custom)))
+        assertTrue(ChartSettings().binaryTimeline)
         // Defaults are the "Detailed chart" design.
         ChartSettings().let {
             assertEquals(ChartLine.STRAIGHT, it.line); assertEquals(ChartColor.PRIMARY, it.color); assertEquals(300, it.windowSeconds); assertEquals(200, it.heightDp)
@@ -47,6 +48,21 @@ class SensorChartTest {
         assertTrue(flo < 4f && fhi > 6f)
         assertEquals(ChartStats(1f, 2f, 3f), chartStats(listOf(1f, 2f, 3f)))
         assertNull(chartStats(emptyList()))
+    }
+
+    @Test fun binaryOnSegmentsAreClippedToTheWindow() {
+        // On from 0 to 30 s, off until 70 s, on since then.
+        val pts = listOf(ChartPoint(0, 1f), ChartPoint(30_000, 0f), ChartPoint(70_000, 1f))
+        assertEquals(listOf(20_000L to 30_000L, 70_000L to 80_000L), onSegments(chartWindow(pts, 60, 80_000)!!))
+        assertEquals(listOf(0L to 30_000L, 70_000L to 80_000L), onSegments(chartWindow(pts, 0, 80_000)!!))
+        assertTrue(onSegments(chartWindow(listOf(ChartPoint(0, 0f)), 60, 10_000)!!).isEmpty())
+    }
+
+    @Test fun relativeTexts() {
+        assertEquals("12 s ago", agoText(12_400)); assertEquals("3 min ago", agoText(200_000)); assertEquals("1.5 h ago", agoText(5_400_000))
+        assertEquals("0 s ago", agoText(-5))
+        assertEquals("45 s", durationText(45_000)); assertEquals("3 min 20 s", durationText(200_000)); assertEquals("2 min", durationText(120_000))
+        assertEquals("1 h 5 min", durationText(3_900_000)); assertEquals("2 h", durationText(7_200_000))
     }
 
     @Test fun deviceClassColours() {

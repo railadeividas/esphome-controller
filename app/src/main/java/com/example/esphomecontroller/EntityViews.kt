@@ -387,6 +387,7 @@ private fun EntityControlsColumn(entity: Entity, session: ControlSession?, live:
                 is Platform.Lock -> LockButtons(entity, p, send, includeOpen = true)
                 is Platform.Climate -> ClimateControls(entity, p, send)
                 is Platform.Sensor -> if (chart != null) SensorChartPanel(entity, p, chart)
+                Platform.BinarySensor -> if (chart != null && chart.binaryTimeline) BinaryTimelinePanel(entity, chart)
                 else -> Unit
             }
         }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -41,12 +43,10 @@ import java.util.Date
 fun SensorChartPanel(entity: Entity, platform: Platform.Sensor, settings: ChartSettings) {
     val history = remember(entity.stableId) { SensorHistory() }
     var version by remember { mutableIntStateOf(0) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val now = rememberNow()
     LaunchedEffect(entity.stableId, entity.state) {
         (entity.state as? EntityState.Numeric)?.let { history.add(System.currentTimeMillis(), it.value); version++ }
     }
-    // Time keeps moving between updates: the line runs on to "now".
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     var window by remember(settings.windowSeconds) { mutableIntStateOf(settings.windowSeconds) }
 
     val unit = platform.unit
@@ -54,14 +54,7 @@ fun SensorChartPanel(entity: Entity, platform: Platform.Sensor, settings: ChartS
     val view = remember(version, now, window) { chartWindow(history.points, window, now) }
 
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (settings.windowChips) {
-            // Chips are 32 dp inside 48 dp touch targets; count only the chips.
-            Row(Modifier.fillMaxWidth().trimVertical((TouchTarget - 32.dp) / 2), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChartSettings.WINDOWS.forEach { (seconds, label) ->
-                    FilterChip(selected = window == seconds, onClick = { window = seconds }, label = { Text(label) })
-                }
-            }
-        }
+        if (settings.windowChips) WindowChips(window) { window = it }
         val height = settings.heightDp.dp
         if (view == null) {
             Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
@@ -90,6 +83,86 @@ fun SensorChartPanel(entity: Entity, platform: Platform.Sensor, settings: ChartS
             "$count value${if (count == 1) "" else "s"} · ${if (window == 0) "since opened" else "last ${ChartSettings.windowLabel(window)}"}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * On/off timeline of a binary sensor while its controls sheet is open: amber where it was on, how long it was on in
+ * the window, and its last changes. Memory only, like the sensor chart; shares the chart's window settings.
+ */
+@Composable
+fun BinaryTimelinePanel(entity: Entity, settings: ChartSettings) {
+    val history = remember(entity.stableId) { SensorHistory() }
+    var version by remember { mutableIntStateOf(0) }
+    val now = rememberNow()
+    LaunchedEffect(entity.stableId, entity.state) {
+        val on = (entity.state as? EntityState.OnOff)?.on ?: return@LaunchedEffect
+        val value = if (on) 1f else 0f
+        // Only changes matter; a repeated state (for example after a reconnect) is not a new segment.
+        if (history.points.lastOrNull()?.value != value) { history.add(System.currentTimeMillis(), value); version++ }
+    }
+    var window by remember(settings.windowSeconds) { mutableIntStateOf(settings.windowSeconds) }
+    val view = remember(version, now, window) { chartWindow(history.points, window, now) }
+    val scheme = MaterialTheme.colorScheme
+    val onColor = if (scheme.surface.luminance() < 0.5f) Color(0xFFFFC107) else Color(0xFFF9A825)
+    val muted = scheme.onSurfaceVariant
+    val caption = MaterialTheme.typography.bodySmall
+
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (settings.windowChips) WindowChips(window) { window = it }
+        if (view == null) {
+            Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.Center) { Text("Waiting for a value", style = caption, color = muted) }
+            return@Column
+        }
+        val segments = onSegments(view)
+        val track = scheme.surfaceVariant
+        Canvas(Modifier.fillMaxWidth().height(26.dp)) {
+            drawRoundRect(track, cornerRadius = CornerRadius(8.dp.toPx()))
+            val duration = (view.end - view.start).coerceAtLeast(1).toFloat()
+            segments.forEach { (a, b) ->
+                val x0 = (a - view.start) / duration * size.width
+                val w = ((b - a) / duration * size.width).coerceAtLeast(2.dp.toPx()).coerceAtMost(size.width - x0)
+                drawRoundRect(onColor, Offset(x0, 0f), Size(w, size.height), CornerRadius(4.dp.toPx()))
+            }
+        }
+        val onMs = segments.sumOf { it.second - it.first }
+        val span = (view.end - view.start).coerceAtLeast(1)
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "${binaryStateText(true, entity.deviceClass)} ${durationText(onMs)} (${onMs * 100 / span} %) · ${if (window == 0) "since opened" else "last ${ChartSettings.windowLabel(window)}"}",
+                Modifier.weight(1f), style = caption, color = muted,
+            )
+            Text("now", style = caption, color = muted)
+        }
+        // Latest changes first; the first value is the state when the sheet opened, not a change.
+        val changes = history.points.drop(1).takeLast(4).reversed()
+        if (changes.isNotEmpty()) Column {
+            changes.forEachIndexed { i, p ->
+                if (i > 0) HorizontalDivider(color = scheme.surfaceVariant)
+                Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(binaryStateText(p.value > 0.5f, entity.deviceClass), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(agoText(now - p.time), style = caption, color = muted)
+                }
+            }
+        }
+    }
+}
+
+/** Current time, updated every second so charts and "ago" texts keep moving between updates. */
+@Composable
+private fun rememberNow(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    return now
+}
+
+@Composable
+private fun WindowChips(window: Int, onPick: (Int) -> Unit) {
+    // Chips are 32 dp inside 48 dp touch targets; count only the chips.
+    Row(Modifier.fillMaxWidth().trimVertical((TouchTarget - 32.dp) / 2), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChartSettings.WINDOWS.forEach { (seconds, label) ->
+            FilterChip(selected = window == seconds, onClick = { onPick(seconds) }, label = { Text(label) })
+        }
     }
 }
 

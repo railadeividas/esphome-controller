@@ -196,7 +196,7 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
     fun set(value: ChartSettings) = store.changeChart(value)
     var choosing by remember { mutableStateOf<String?>(null) }
     SettingsList {
-        item { SettingsNote("A live chart of a sensor's values shows in its controls, opened from a dashboard. Values are collected while the controls are open and are never saved.") }
+        item { SettingsNote("A live chart of a sensor's values, or a binary sensor's on/off timeline, shows in its controls, opened from a dashboard. Values are collected while the controls are open and are never saved.") }
         item { PageSectionTitle("Line", Modifier.padding(top = GroupGap)) }
         item {
             SettingsGroup {
@@ -233,6 +233,12 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 ChartSwitch(Icons.Default.Functions, "Min / avg / max", "Of the values in the window", c.stats) { set(c.copy(stats = it)) }
                 SettingsDivider()
                 ChartSwitch(Icons.Default.TouchApp, "Drag to read value", "Touch the chart to see a value and its time", c.scrub) { set(c.copy(scrub = it)) }
+            }
+        }
+        item { PageSectionTitle("Binary sensors", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                ChartSwitch(Icons.Default.ViewTimeline, "On/off timeline", "When it was on in the window, and its last changes", c.binaryTimeline) { set(c.copy(binaryTimeline = it)) }
             }
         }
         if (c != ChartSettings()) item {
