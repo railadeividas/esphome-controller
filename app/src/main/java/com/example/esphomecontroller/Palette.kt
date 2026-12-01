@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.lerp
 
 /*
  * Colour styles (Settings › Appearance › Colour style). Tokens come from the colour playground
- * (new_style_playground/App-colour-playground-new.html): neutral surfaces, one accent ([AppPalette.primary]) for links,
+ * (not kept in the repository): neutral surfaces, one accent ([AppPalette.primary]) for links,
  * power buttons, sliders and the navigation pill, a warm glow for lit entities, unknown states in the same muted colour as other values,
  * tonal settings icons and a separate sheet surface. Layout does not change between styles.
  *
@@ -158,6 +158,39 @@ enum class AppStyle(val key: String, val label: String, val light: AppPalette, v
             pri = 0xb2d985, onPri = 0x1f3700, pcon = 0x36521a, onPcon = 0xd6edb8, warm = 0xffc24d, glow = 0x3a2e10, offName = 0xd6dbcd,
             pwOff = 0x22271d, pwOffIcon = 0x575e4e, div = 0x262b21, navBg = 0x131610, navLabel = 0xa0a896, navIcon = 0xd6dbcd, sheet = 0x1a1e17,
             scrim = Color.Black.copy(alpha = 0.62f), ok = 0x7ad69a, icons = listOf(0x7fb0ff, 0x7ad69a, 0xb9a0ff, 0xffa96b, 0xa0a896)),
+    ),
+    MONO(
+        "mono", "Monochrome",
+        tokens(false, bg = 0xf5f5f5, top = 0xf5f5f5, topLine = 0xe3e3e3, card = 0xffffff, cardOn = 0xfafafa, cardLine = 0xe6e6e6, on = 0x141414, onv = 0x5f5f5f,
+            pri = 0x1a1a1a, onPri = 0xffffff, pcon = 0xe4e4e4, onPcon = 0x141414, warm = 0xf2a300, glow = 0xffefc4, offName = 0x333333,
+            pwOff = 0xefefef, pwOffIcon = 0xababab, div = 0xececec, navBg = 0xffffff, navLabel = 0x5f5f5f, navIcon = 0x333333, sheet = 0xffffff,
+            scrim = Color.Black.copy(alpha = 0.36f), ok = 0x1f8a5b, icons = listOf(0x3a3a3a, 0x3a3a3a, 0x3a3a3a, 0x3a3a3a, 0x3a3a3a)),
+        tokens(true, bg = 0x0e0e0e, top = 0x0e0e0e, topLine = 0x222222, card = 0x171717, cardOn = 0x1f1d19, cardLine = 0x262626, on = 0xededed, onv = 0xa0a0a0,
+            pri = 0xf0f0f0, onPri = 0x141414, pcon = 0x333333, onPcon = 0xf0f0f0, warm = 0xffc24d, glow = 0x3a2e10, offName = 0xd6d6d6,
+            pwOff = 0x242424, pwOffIcon = 0x5c5c5c, div = 0x262626, navBg = 0x131313, navLabel = 0xa0a0a0, navIcon = 0xd6d6d6, sheet = 0x1b1b1b,
+            scrim = Color.Black.copy(alpha = 0.65f), ok = 0x5fd3a0, icons = listOf(0xd0d0d0, 0xd0d0d0, 0xd0d0d0, 0xd0d0d0, 0xd0d0d0)),
+    ),
+    PLUM(
+        "plum", "Plum Violet",
+        tokens(false, bg = 0xf7f4f8, top = 0xf7f4f8, topLine = 0xe7e1ea, card = 0xffffff, cardOn = 0xfaf2fc, cardLine = 0xebe5ee, on = 0x1e1820, onv = 0x62586a,
+            pri = 0x8a2fa8, onPri = 0xffffff, pcon = 0xf6d9ff, onPcon = 0x330044, warm = 0xf2a300, glow = 0xffefc4, offName = 0x382f3c,
+            pwOff = 0xf0ebf2, pwOffIcon = 0xaea3b4, div = 0xefeaf1, navBg = 0xffffff, navLabel = 0x62586a, navIcon = 0x382f3c, sheet = 0xffffff,
+            scrim = Color(0x1e, 0x12, 0x22).copy(alpha = 0.38f), ok = 0x1f8a5b, icons = listOf(0x2f6fdb, 0x1f8a5b, 0x8a2fa8, 0xc7650f, 0x6f6676)),
+        tokens(true, bg = 0x110d13, top = 0x110d13, topLine = 0x261f2a, card = 0x19141c, cardOn = 0x2a1832, cardLine = 0x2b2430, on = 0xefe7f2, onv = 0xab9eb2,
+            pri = 0xe3a3ff, onPri = 0x4d0866, pcon = 0x5a2a6e, onPcon = 0xf6d9ff, warm = 0xffc24d, glow = 0x3a2e10, offName = 0xded3e3,
+            pwOff = 0x261f2a, pwOffIcon = 0x625869, div = 0x2b2430, navBg = 0x151018, navLabel = 0xab9eb2, navIcon = 0xded3e3, sheet = 0x1e1821,
+            scrim = Color.Black.copy(alpha = 0.62f), ok = 0x5fd3a0, icons = listOf(0x7fb0ff, 0x5fd3a0, 0xe3a3ff, 0xffa96b, 0xab9eb2)),
+    ),
+    VOLT(
+        "volt", "Volt Lime",
+        tokens(false, bg = 0xf4f5ef, top = 0xf4f5ef, topLine = 0xe0e2d6, card = 0xffffff, cardOn = 0xf6faea, cardLine = 0xe4e6db, on = 0x171a10, onv = 0x5a604c,
+            pri = 0x4a6b00, onPri = 0xffffff, pcon = 0xd9f58a, onPcon = 0x141f00, warm = 0xf2a300, glow = 0xffefc4, offName = 0x30352a,
+            pwOff = 0xedeee6, pwOffIcon = 0xa4a894, div = 0xeaebe2, navBg = 0xffffff, navLabel = 0x5a604c, navIcon = 0x30352a, sheet = 0xffffff,
+            scrim = Color(0x14, 0x16, 0x0e).copy(alpha = 0.38f), ok = 0x1f8a5b, icons = listOf(0x2f6fdb, 0x1f8a5b, 0x7a54d6, 0xc7650f, 0x676c5c)),
+        tokens(true, bg = 0x0c0d0a, top = 0x0c0d0a, topLine = 0x1f221a, card = 0x151712, cardOn = 0x1e2512, cardLine = 0x24271e, on = 0xeef0e6, onv = 0xa2a693,
+            pri = 0xc8f53c, onPri = 0x1f2b00, pcon = 0x3b4f0a, onPcon = 0xdcfa8c, warm = 0xffc24d, glow = 0x3a2e10, offName = 0xd8dbcd,
+            pwOff = 0x21241b, pwOffIcon = 0x585c4d, div = 0x24271e, navBg = 0x11130e, navLabel = 0xa2a693, navIcon = 0xd8dbcd, sheet = 0x191b15,
+            scrim = Color.Black.copy(alpha = 0.65f), ok = 0x5fd3a0, icons = listOf(0x7fb0ff, 0x5fd3a0, 0xb9a0ff, 0xffa96b, 0xa2a693)),
     );
 
     /** This style's palette for the [dark] or light theme, with [pureBlack] applied in the dark theme. */
