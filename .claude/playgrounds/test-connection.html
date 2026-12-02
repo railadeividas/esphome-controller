@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test connection playground</title>
+<style>
+  :root { --panel:#17171d; --line:#2a2a33; --text:#e6e3ee; --muted:#9a96a8; --accent:#d39cf0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0e0e12; color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; display:grid; grid-template-columns:340px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:18px 18px 40px; overflow-y:auto; height:100vh; position:sticky; top:0; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin-bottom:14px; }
+  h2 { font-size:11.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:20px 0 8px; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button,.seg button { background:#22222a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .presets button.on { border-color:var(--accent); color:var(--accent); }
+  .ctl { margin:10px 0; }
+  .ctl label.t { display:block; font-size:12.5px; margin-bottom:5px; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; }
+  .seg button.on { background:var(--accent); color:#2a0a3a; border-color:var(--accent); font-weight:600; }
+  .hint { color:var(--muted); font-size:11.5px; margin-top:4px; }
+  main { padding:24px; display:flex; flex-direction:column; gap:20px; align-items:center; }
+  .stage { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+  .cap { text-align:center; color:var(--muted); font-size:12px; margin-top:8px; max-width:380px; }
+  .out { width:min(1000px,100%); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .out pre { white-space:pre-wrap; font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; margin:8px 0 0; color:#d8d4e4; }
+  .out .row { display:flex; justify-content:space-between; align-items:center; }
+  .out button { background:var(--accent); color:#2a0a3a; border:0; border-radius:8px; padding:7px 14px; font-weight:600; cursor:pointer; }
+
+  /* ---------- phone (Plum Violet-like, matching the screenshots) ---------- */
+  .phone { width:380px; height:800px; border-radius:34px; border:10px solid #050507; background:var(--bg); color:var(--on); position:relative; overflow:hidden; font-family:Roboto,system-ui,sans-serif; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .light { --bg:#f4f2f5; --top:#f4f2f5; --topLine:#e3e0e6; --card:#fff; --cardLine:#e8e4ec; --on:#1d1b20; --onv:#5f5b66; --pri:#7f2a9e; --onPri:#fff; --pcon:#f6d9ff; --onPcon:#33004a; --div:#ece8ef; --sheet:#fff; --err:#ba1a1a; --errCon:#ffdad6; --ok:#1e7d32; --okCon:#d7f3dc; --field:#8c8792; --scrim:rgba(0,0,0,.35); --icon:#e9e3f6; --iconFg:#3b5bb5; --dis:rgba(29,27,32,.12); --onDis:rgba(29,27,32,.38); }
+  .dark  { --bg:#0f0e11; --top:#0f0e11; --topLine:#232127; --card:#1b1a1f; --cardLine:#2a2830; --on:#ebe6ee; --onv:#a9a3b0; --pri:#e3b5ff; --onPri:#4a0f63; --pcon:#5f237d; --onPcon:#f6d9ff; --div:#2a2830; --sheet:#1f1d23; --err:#ffb4ab; --errCon:#5c1410; --ok:#86d993; --okCon:#123d1b; --field:#77727e; --scrim:rgba(0,0,0,.62); --icon:#2b2833; --iconFg:#b3c5ff; --dis:rgba(235,230,238,.12); --onDis:rgba(235,230,238,.38); }
+  .status { height:28px; display:flex; justify-content:space-between; padding:6px 20px 0; font-size:12px; color:var(--onv); }
+  .hdr { height:62px; display:flex; align-items:center; gap:12px; padding:0 6px 0 14px; border-bottom:1px solid var(--topLine); background:var(--top); }
+  .hdr .x { font-size:20px; width:32px; text-align:center; }
+  .hdr .tt { flex:1; min-width:0; } .hdr .tt b { display:block; font-size:19px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .hdr .tt span { font-size:12px; color:var(--onv); }
+  .hdr .save { color:var(--pri); font-weight:600; padding:8px 10px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .hdr .hicon { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:var(--on); cursor:pointer; }
+  .page { position:absolute; top:90px; bottom:0; left:0; right:0; overflow-y:auto; padding:12px 14px 40px; display:flex; flex-direction:column; gap:12px; scrollbar-width:none; }
+  .page.withFoot { bottom:var(--footH,150px); padding-bottom:16px; }
+  .page::-webkit-scrollbar { display:none; }
+  .sec { color:var(--pri); font-size:14.5px; font-weight:500; margin-top:8px; }
+  .card { background:var(--card); border:1px solid var(--cardLine); border-radius:16px; }
+  .field { border:1px solid var(--field); border-radius:6px; padding:15px 14px 11px; position:relative; font-size:15px; background:var(--card); }
+  .field i { position:absolute; top:-8px; left:10px; background:var(--card); padding:0 4px; font-size:11px; font-style:normal; color:var(--onv); }
+  .field.dim { color:var(--onv); }
+  .field input { all:unset; width:100%; }
+  .lrow { display:flex; align-items:center; gap:14px; padding:12px 16px; min-height:60px; cursor:pointer; }
+  .card .lrow + .lrow, .card .lrow + .inset { box-shadow: inset 68px 0 0 var(--card), inset 0 1px 0 var(--div); }
+  .ic { width:38px; height:38px; border-radius:50%; background:var(--icon); display:grid; place-items:center; flex:none; color:var(--iconFg); }
+  .ic svg, .hicon svg, .btn svg, .res svg, .save svg { width:20px; height:20px; }
+  .lrow .tx { flex:1; min-width:0; } .lrow .tx b { display:block; font-weight:400; font-size:15.5px; } .lrow .tx span { display:block; font-size:13px; color:var(--onv); }
+  .chev { color:var(--onv); font-size:20px; }
+  .switch { width:44px; height:26px; border-radius:13px; background:var(--pri); position:relative; flex:none; }
+  .switch::after { content:""; position:absolute; top:3px; left:21px; width:20px; height:20px; border-radius:50%; background:var(--onPri); }
+  .facts { padding:2px 16px 12px; display:grid; grid-template-columns:1fr auto; row-gap:8px; font-size:14px; }
+  .facts span:nth-child(odd) { color:var(--onv); }
+  .inset { padding:4px 16px 14px; display:flex; flex-direction:column; gap:12px; }
+
+  /* gate footer */
+  .gate { display:flex; flex-direction:column; gap:10px; }
+  .foot { position:absolute; left:0; right:0; bottom:0; background:var(--bg); border-top:1px solid var(--topLine); padding:12px 14px 18px; }
+  .ack { display:flex; gap:12px; align-items:flex-start; cursor:pointer; font-size:14.5px; padding:2px 2px; }
+  .ack .sm { display:block; font-size:12.5px; color:var(--onv); margin-top:2px; }
+  .box { width:20px; height:20px; border-radius:3px; border:2px solid var(--onv); flex:none; margin-top:1px; display:grid; place-items:center; color:var(--onPri); font-size:13px; line-height:1; }
+  .box.on { background:var(--pri); border-color:var(--pri); }
+  .ack.card { padding:12px 14px; }
+  .btns { display:flex; gap:10px; }
+  .btns.stack { flex-direction:column; }
+  .btns:not(.stack) .btn { flex:1; }
+  .btn { height:48px; border-radius:24px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:500; font-size:15px; cursor:pointer; flex:none; user-select:none; transition:background .15s,color .15s; }
+  .btn.filled { background:var(--pri); color:var(--onPri); }
+  .btn.outlined { border:1px solid var(--field); color:var(--pri); }
+  .btn.tonal { background:var(--pcon); color:var(--onPcon); }
+  .btn.dis { background:var(--dis); color:var(--onDis); border-color:transparent; cursor:default; }
+  .btn.outlined.dis { background:transparent; border:1px solid var(--dis); }
+  .btn.ok { background:var(--okCon); color:var(--ok); border-color:transparent; }
+  .btn.fail { background:var(--errCon); color:var(--err); border-color:transparent; }
+  .res { display:flex; align-items:center; gap:8px; font-size:14.5px; font-weight:500; justify-content:center; min-height:22px; }
+  .res.ok { color:var(--ok); } .res.fail { color:var(--err); }
+  .res .why { font-weight:400; color:var(--onv); }
+  .hintline { font-size:12.5px; color:var(--onv); text-align:center; }
+  .spin { width:18px; height:18px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:sp .8s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .remove { color:var(--err); }
+  .remove .ic { background:var(--errCon); color:var(--err); }
+
+  .snack { position:absolute; left:14px; right:14px; bottom:24px; background:#322f37; color:#f4eff7; border-radius:6px; padding:13px 16px; font-size:14px; display:flex; align-items:center; gap:10px; box-shadow:0 4px 14px rgba(0,0,0,.3); z-index:6; animation:up .2s ease-out; }
+  .snack .dot { font-weight:700; } .snack.ok .dot { color:#86d993; } .snack.fail .dot { color:#ffb4ab; }
+  @keyframes up { from { transform:translateY(20px); opacity:0; } }
+  .scrim { position:absolute; inset:0; background:var(--scrim); display:flex; align-items:center; justify-content:center; padding:24px; z-index:7; }
+  .dlg { background:var(--sheet); border-radius:28px; width:100%; padding:22px 22px 12px; }
+  .dlg h3 { margin:0 0 12px; font-weight:400; font-size:22px; }
+  .dlg p { margin:0 0 14px; color:var(--onv); font-size:14px; }
+  .dlg .acts { display:flex; justify-content:flex-end; gap:6px; }
+  .dlg .acts div { color:var(--pri); font-weight:500; padding:10px 12px; cursor:pointer; }
+  .menu { position:absolute; right:10px; top:84px; background:var(--sheet); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.3); z-index:6; padding:6px 0; min-width:200px; }
+  .menu div { padding:12px 16px; font-size:14.5px; cursor:pointer; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; margin-left:6px; vertical-align:2px; font-weight:500; }
+  .badge.ok { background:var(--okCon); color:var(--ok); } .badge.fail { background:var(--errCon); color:var(--err); }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Test connection</h1>
+  <div class="sub">Add device step 1 as a gate (test first, then the next button unlocks) and a better place for Test connection in Edit device. Results are only "works" or "failed". Tap Test in the phones; change the simulated outcome below. Changing the type, key or address after a test locks the gate again.</div>
+
+  <h2>Presets</h2>
+  <div class="presets" id="presets"></div>
+
+  <h2>Add device · bottom actions</h2>
+  <div class="ctl"><label class="t">Buttons</label><div class="seg" data-k="addLayout"></div>
+    <div class="hint">One button: Test connection turns into Connect after it passes.</div></div>
+  <div class="ctl"><label class="t">Where</label><div class="seg" data-k="addPlace"></div></div>
+  <div class="ctl"><label class="t">Next button label</label><div class="seg" data-k="nextLabel"></div></div>
+  <div class="ctl"><label class="t">Unencrypted tick</label><div class="seg" data-k="ackStyle"></div></div>
+  <div class="ctl"><label class="t">Tick is needed before</label><div class="seg" data-k="ackGate"></div></div>
+  <div class="ctl"><label class="t">Locked next button</label><div class="seg" data-k="lockedHint"></div>
+    <div class="hint">Hint: a line under it says "Test the connection first".</div></div>
+
+  <h2>Edit device · Test connection</h2>
+  <div class="ctl"><label class="t">Place</label><div class="seg" data-k="editPlace"></div>
+    <div class="hint">Save tests first: no test button; Save checks the new settings and asks "Save anyway?" when it fails. Only when the connection settings changed.</div></div>
+
+  <h2>Both · result</h2>
+  <div class="ctl"><label class="t">How the result shows</label><div class="seg" data-k="result"></div></div>
+  <div class="ctl"><label class="t">On failure</label><div class="seg" data-k="failDetail"></div>
+    <div class="hint">Short reason: one or two words, e.g. "wrong key", "no answer".</div></div>
+
+  <h2>Simulation</h2>
+  <div class="ctl"><label class="t">Connection type</label><div class="seg" data-k="mode"></div></div>
+  <div class="ctl"><label class="t">Test outcome</label><div class="seg" data-k="outcome"></div></div>
+  <div class="ctl"><label class="t">Theme</label><div class="seg" data-k="theme"></div></div>
+  <div class="ctl"><button id="reset" style="background:#22222a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer">Reset both phones</button></div>
+</aside>
+
+<main>
+  <div class="stage">
+    <div><div class="phone" id="addPhone"></div><div class="cap">Add device · step 1 · scroll inside the phone</div></div>
+    <div><div class="phone" id="editPhone"></div><div class="cap">Edit device · scroll inside the phone</div></div>
+  </div>
+  <div class="out">
+    <div class="row"><b>Prompt</b><button id="copy">Copy prompt</button></div>
+    <pre id="prompt"></pre>
+  </div>
+</main>
+
+<script>
+const OPTIONS = {
+  addLayout:  [["stack","Test above Next"],["row","Side by side"],["morph","One button"]],
+  addPlace:   [["end","End of the page"],["pinned","Pinned to the bottom"]],
+  nextLabel:  [["Connect","Connect"],["Next","Next"],["Continue","Continue"]],
+  ackStyle:   [["plain","Tick with one line"],["card","Tick in a card"],["short","Tick only"]],
+  ackGate:    [["test","Test"],["next","Next"]],
+  lockedHint: [["hint","Disabled + hint"],["disabled","Disabled only"]],
+  editPlace:  [["cardbtn","Button in Connection card"],["header","Header icon"],["end","Button at the end"],["save","Save tests first"]],
+  result:     [["line","Line above buttons"],["button","On the button"],["snack","Snackbar"]],
+  failDetail: [["only","Only “Failed”"],["reason","Failed + short reason"]],
+  mode:       [["plain","Unencrypted"],["encrypted","Encrypted"],["web","Web server"]],
+  outcome:    [["ok","Works"],["key","Wrong key"],["down","No answer"]],
+  theme:      [["light","Light"],["dark","Dark"]],
+};
+const DEFAULTS = { addLayout:"stack", addPlace:"end", nextLabel:"Connect", ackStyle:"plain", ackGate:"test", lockedHint:"hint", editPlace:"cardbtn", result:"line", failDetail:"only", mode:"plain", outcome:"ok", theme:"light" };
+const PRESETS = {
+  "Recommended": {},
+  "One button": { addLayout:"morph", result:"line", lockedHint:"disabled" },
+  "Pinned, side by side": { addLayout:"row", addPlace:"pinned", result:"button", ackStyle:"short" },
+  "Edit: header icon": { editPlace:"header", result:"snack" },
+  "Edit: Save tests first": { editPlace:"save" },
+};
+const S = { ...DEFAULTS };
+let activePreset = "Recommended";
+// interactive state per phone
+const A = { ack:false, test:"idle", key:"", snack:null, added:false };      // test: idle | running | ok | fail
+const E = { test:"idle", snack:null, dirty:false, dialog:null, saved:false, saving:false };
+
+const I = {
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>',
+  lockc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  sync:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>',
+  test:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+};
+const MODES = { plain:[I.lock,"Unencrypted","Native API without encryption"], encrypted:[I.lockc,"Encrypted","Native API with the device's encryption key"], web:[I.web,"Web server","HTTP, no login"] };
+const REASON = { key:"wrong key", down:"no answer" };
+
+function sec(t){ return `<div class="sec">${t}</div>`; }
+function status(){ return `<div class="status"><span>20:14</span><span>▾ ▴ ▮</span></div>`; }
+
+/* ---- shared result pieces ---- */
+function failText(){ return S.failDetail==="reason" ? `Failed <span class="why">· ${REASON[S.outcome]}</span>` : "Failed"; }
+function resultLine(st){
+  if (S.result!=="line") return "";
+  if (st==="ok") return `<div class="res ok">${I.check}Connection works</div>`;
+  if (st==="fail") return `<div class="res fail">${I.x}${failText()}</div>`;
+  return "";
+}
+function testButton(st, cls, id, label="Test connection"){
+  if (st==="running") return `<div class="btn ${cls}" id="${id}"><div class="spin"></div>Testing…</div>`;
+  if (S.result==="button" && st==="ok") return `<div class="btn ok" id="${id}">${I.check}Works</div>`;
+  if (S.result==="button" && st==="fail") return `<div class="btn fail" id="${id}">${I.x}${S.failDetail==="reason"?"Failed · "+REASON[S.outcome]:"Failed"} · retry</div>`;
+  return `<div class="btn ${cls}" id="${id}">${label}</div>`;
+}
+function snack(o){ return o ? `<div class="snack ${o.kind}"><span class="dot">${o.kind==="ok"?"✓":"✕"}</span>${o.text}</div>` : ""; }
+function runTest(obj, done){
+  obj.test="running"; obj.snack=null; render();
+  setTimeout(()=>{
+    obj.test = S.outcome==="ok" ? "ok" : "fail";
+    if (S.result==="snack" || (obj===E && S.editPlace==="header")) {
+      obj.snack = obj.test==="ok" ? {kind:"ok",text:"Connection works"} : {kind:"fail",text:S.failDetail==="reason"?"Connection failed · "+REASON[S.outcome]:"Connection failed"};
+      const mine = obj.snack; setTimeout(()=>{ if (obj.snack===mine){ obj.snack=null; render(); } }, 3000);
+    }
+    render(); done && done();
+  }, 1100);
+}
+
+/* ---- connection card (both phones) ---- */
+function connCard(prefix, obj){
+  const [ic,t,s] = MODES[S.mode];
+  let inner = `<div class="lrow" id="${prefix}-type"><div class="ic">${ic}</div><div class="tx"><b>${t}</b><span>${s}</span></div><div class="chev">›</div></div>`;
+  if (S.mode==="encrypted") inner += `<div class="inset"><div class="field"><i>Encryption key</i><input id="${prefix}-key" value="${prefix==="e"?"••••••••••••••••••••••••••••••••••••••••••••":(A.key||"")}" placeholder="Base64 key from the device's YAML"></div></div>`;
+  if (prefix==="e" && S.editPlace==="cardbtn") {
+    inner += `<div class="inset" style="padding-top:2px">${testButton(obj.test,"tonal","e-test")}${resultLine(obj.test)}</div>`;
+  }
+  return `<div class="card">${inner}</div>`;
+}
+function addressCard(prefix, host){
+  return `<div class="card"><div class="lrow"><div class="ic">${I.sync}</div><div class="tx"><b>Follow the device's address</b><span>Update it automatically when the device moves</span></div><div class="switch"></div></div>
+    <div class="inset" style="flex-direction:row"><div class="field dim" style="flex:1"><i>Address</i>${host}</div><div class="field" style="width:96px" id="${prefix}-port"><i>Port</i>${S.mode==="web"?"80":"6053"}</div></div></div>`;
+}
+
+/* ---- Add device ---- */
+function ackBlock(){
+  if (S.mode!=="plain") return "";
+  const box = `<div class="box ${A.ack?"on":""}">${A.ack?"✓":""}</div>`;
+  const line = S.ackStyle==="short" ? "" : `<span class="sm">Others on this Wi-Fi can see and control this device.</span>`;
+  return `<div class="ack ${S.ackStyle==="card"?"card":""}" id="a-ack">${box}<div>I understand, connect without encryption${line}</div></div>`;
+}
+function addGate(){
+  const needAck = S.mode==="plain" && !A.ack;
+  const testLocked = needAck && S.ackGate==="test";
+  const nextLocked = A.test!=="ok" || (needAck && S.ackGate==="next");
+  const next = S.nextLabel;
+  let btns, hint = "";
+  if (S.addLayout==="morph") {
+    if (A.test==="ok") btns = `<div class="btn ${nextLocked?"filled dis":"filled"}" id="a-next">${next}</div>`;
+    else if (A.test==="running") btns = `<div class="btn filled"><div class="spin"></div>Testing…</div>`;
+    else btns = `<div class="btn filled ${testLocked?"dis":""}" id="a-test">${A.test==="fail"?"Test again":"Test connection"}</div>`;
+    const ln = A.test==="fail" ? `<div class="res fail">${I.x}${failText()}</div>` : A.test==="ok" ? `<div class="res ok">${I.check}Connection works</div>` : "";
+    if (testLocked && S.lockedHint==="hint") hint = `<div class="hintline">Tick the box to test the connection</div>`;
+    return `<div class="gate">${ackBlock()}${ln}${btns}${hint}</div>`;
+  }
+  const t = testButton(A.test, testLocked?"outlined dis":"outlined", "a-test");
+  const n = `<div class="btn filled ${nextLocked?"dis":""}" id="a-next">${next}</div>`;
+  btns = `<div class="btns ${S.addLayout==="stack"?"stack":""}">${t}${n}</div>`;
+  if (S.lockedHint==="hint") {
+    if (testLocked) hint = `<div class="hintline">Tick the box to test the connection</div>`;
+    else if (A.test!=="ok" && A.test!=="running") hint = `<div class="hintline">Test the connection first</div>`;
+    else if (nextLocked) hint = `<div class="hintline">Tick the box to ${next.toLowerCase()}</div>`;
+  }
+  return `<div class="gate">${ackBlock()}${resultLine(A.test)}${btns}${hint}</div>`;
+}
+function addPhone(){
+  const host = "power-plug-01.local";
+  let body = `
+    <div class="card"><div class="lrow"><div class="ic">${I.plug}</div><div class="tx"><b>power-plug-01</b><span>${host} · found on the network</span></div></div></div>
+    ${sec("Device information")}
+    <div class="card"><div class="facts" style="padding-top:12px"><span>Platform</span><span>BK7231N</span><span>Board</span><span>cb2s</span><span>ESPHome</span><span>2026.11.0</span></div></div>
+    ${sec("Connection")}${connCard("a",A)}
+    ${sec("Address")}${addressCard("a",host)}`;
+  const pinned = S.addPlace==="pinned";
+  if (!pinned) body += `<div style="height:4px"></div>${addGate()}`;
+  return `${status()}<div class="hdr"><div class="x">✕</div><div class="tt"><b>Add power-plug-01</b><span>Step 1 of 2 · Connect</span></div></div>
+    <div class="page ${pinned?"withFoot":""}" id="a-page">${body}</div>
+    ${pinned?`<div class="foot" id="a-foot">${addGate()}</div>`:""}
+    ${A.added?`<div class="scrim" id="a-done"><div class="dlg"><h3>Step 2 of 2</h3><p>Name, place and dashboard come next. (Tap to go back.)</p></div></div>`:""}
+    ${snack(A.snack)}`;
+}
+
+/* ---- Edit device ---- */
+function editPhone(){
+  const host = "power-plug-02.local";
+  const hdrTest = S.editPlace==="header";
+  const saveLabel = E.saving ? `<div class="spin"></div>` : "Save";
+  let body = `
+    <div class="card"><div class="inset" style="padding-top:16px"><div class="field"><i>Name</i>power-plug-02</div></div></div>
+    ${sec("Place")}
+    <div class="card"><div class="lrow"><div class="ic">${I.pin}</div><div class="tx"><b>Location</b><span>Home</span></div><div class="chev">›</div></div>
+      <div class="lrow"><div class="ic">▭</div><div class="tx"><b>Area</b><span>Same as the device</span></div><div class="chev">›</div></div></div>
+    ${sec("Connection")}${connCard("e",E)}
+    ${sec("Address")}${addressCard("e",host)}`;
+  if (S.editPlace==="end") body += `<div class="gate" style="margin-top:4px">${resultLine(E.test)}${testButton(E.test,"outlined","e-test")}</div>`;
+  if (S.editPlace==="save") body += `<div class="hintline" style="text-align:left">${E.dirty?"Connection settings changed: Save tests them first.":"Change the type, key or port to see Save test first."}</div>`;
+  body += `<div class="card remove"><div class="lrow"><div class="ic">${I.trash}</div><div class="tx"><b>Remove device</b></div></div></div>`;
+  const badge = hdrTest && E.test==="ok" ? "" : "";
+  return `${status()}<div class="hdr"><div class="x">✕</div><div class="tt"><b>Edit device</b><span>power-plug-02${E.saved?" · saved":""}</span></div>
+      ${hdrTest?`<div class="hicon" id="e-test" title="Test connection">${E.test==="running"?'<div class="spin"></div>':I.test}</div>`:""}
+      <div class="save" id="e-save">${saveLabel}</div></div>
+    <div class="page" id="e-page">${body}</div>
+    ${E.dialog?`<div class="scrim"><div class="dlg"><h3>Connection failed</h3><p>power-plug-02 did not answer with the new settings${S.failDetail==="reason"?" ("+REASON[S.outcome]+")":""}. Save anyway?</p><div class="acts"><div id="e-cancel">Cancel</div><div id="e-anyway">Save anyway</div></div></div></div>`:""}
+    ${snack(E.snack)}`;
+}
+
+/* ---- render + wiring ---- */
+function render(){
+  const ap = document.getElementById("addPhone"), ep = document.getElementById("editPhone");
+  const as = ap.querySelector(".page")?.scrollTop ?? 0, es = ep.querySelector(".page")?.scrollTop ?? 0;
+  ap.className = "phone "+S.theme; ep.className = "phone "+S.theme;
+  ap.innerHTML = addPhone(); ep.innerHTML = editPhone();
+  const foot = ap.querySelector("#a-foot");
+  if (foot) ap.style.setProperty("--footH", foot.offsetHeight+"px");
+  ap.querySelector(".page").scrollTop = as; ep.querySelector(".page").scrollTop = es;
+  wire();
+  renderControls(); renderPrompt();
+}
+function on(id, fn){ const el=document.getElementById(id); if (el) el.onclick=fn; }
+function wire(){
+  on("a-ack", ()=>{ A.ack=!A.ack; render(); });
+  on("a-test", ()=>{ const el=document.getElementById("a-test"); if (el.classList.contains("dis")||A.test==="running") return; runTest(A); });
+  on("a-next", ()=>{ if (document.getElementById("a-next").classList.contains("dis")) return; A.added=true; render(); });
+  on("a-done", ()=>{ A.added=false; render(); });
+  on("a-type", ()=>{ cycleMode(); });
+  const k = document.getElementById("a-key"); if (k) k.oninput = e=>{ A.key=e.target.value; if (A.test!=="idle"){ A.test="idle"; render(); k.focus(); } };
+  on("a-port", ()=>{ A.test="idle"; render(); });
+  on("e-test", ()=>{ if (E.test==="running") return; runTest(E); });
+  on("e-type", ()=>{ cycleMode(); });
+  on("e-port", ()=>{ E.dirty=true; E.test="idle"; render(); });
+  const ek = document.getElementById("e-key"); if (ek) ek.oninput = ()=>{ E.dirty=true; };
+  on("e-save", ()=>{
+    if (S.editPlace!=="save" || !E.dirty) { E.saved=true; render(); return; }
+    E.saving=true; render();
+    setTimeout(()=>{ E.saving=false; if (S.outcome==="ok"){ E.saved=true; E.dirty=false; } else E.dialog=true; render(); }, 1100);
+  });
+  on("e-cancel", ()=>{ E.dialog=null; render(); });
+  on("e-anyway", ()=>{ E.dialog=null; E.saved=true; E.dirty=false; render(); });
+}
+function cycleMode(){ const ks=Object.keys(MODES); S.mode=ks[(ks.indexOf(S.mode)+1)%ks.length]; resetTests(); E.dirty=true; render(); }
+function resetTests(){ A.test="idle"; E.test="idle"; A.snack=E.snack=null; }
+
+function renderControls(){
+  document.querySelectorAll(".seg[data-k]").forEach(seg=>{
+    const k=seg.dataset.k;
+    seg.innerHTML = OPTIONS[k].map(([v,l])=>`<button class="${S[k]===v?"on":""}" data-v="${v}">${l}</button>`).join("");
+    seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      S[k]=b.dataset.v; activePreset=null;
+      if (["mode","outcome","failDetail"].includes(k)) resetTests();
+      if (k==="mode") { A.ack=false; E.dirty=true; }
+      render();
+    });
+  });
+  const p=document.getElementById("presets");
+  p.innerHTML = Object.keys(PRESETS).map(n=>`<button class="${activePreset===n?"on":""}">${n}</button>`).join("");
+  p.querySelectorAll("button").forEach(b=>b.onclick=()=>{ Object.assign(S, DEFAULTS, {mode:S.mode,outcome:S.outcome,theme:S.theme}, PRESETS[b.textContent]); activePreset=b.textContent; resetTests(); render(); });
+}
+function label(k){ return OPTIONS[k].find(o=>o[0]===S[k])[1]; }
+function renderPrompt(){
+  const L = [];
+  L.push("Rework Test connection in Add device (step 1) and Edit device as follows. The test result is only success or failure; never show device name, model, version or entity counts in it (that is in Device information).");
+  L.push("");
+  L.push("Add device, step 1 (ConnectDeviceScreen) — a gate:");
+  L.push("- Remove the Test connection row from the Connection card, and move the unencrypted explanation and the \"I understand, connect without encryption\" checkbox out of the Connection card.");
+  L.push(`- At the ${S.addPlace==="end"?"end of the page, after the Address card":"bottom of the screen, pinned above the system bar (the page scrolls above it)"}, in this order: ${S.mode==="plain"||true?"the checkbox (only for an unencrypted connection), ":""}${S.result==="line"||S.addLayout==="morph"?"the result line, ":""}then the buttons.`);
+  L.push("- Checkbox: " + {plain:"\"I understand, connect without encryption\" with one smaller line under it: \"Others on this Wi-Fi can see and control this device.\"", card:"in its own card, with the line \"Others on this Wi-Fi can see and control this device.\"", short:"just \"I understand, connect without encryption\", no extra line."}[S.ackStyle] + ` It must be ticked before ${S.ackGate==="test"?"Test connection can run":"the next button unlocks (testing works without it)"}.`);
+  if (S.addLayout==="morph") L.push(`- One full-width filled button: \"Test connection\" → \"Testing…\" with a spinner → on success it becomes \"${S.nextLabel}\" with \"✓ Connection works\" above it; on failure it reads \"Test again\" with \"✕ ${S.failDetail==="reason"?"Failed · <short reason>":"Failed"}\" above it.`);
+  else L.push(`- Buttons ${S.addLayout==="stack"?"stacked, full width":"side by side"}: outlined \"Test connection\" ${S.addLayout==="stack"?"above":"left of"} filled \"${S.nextLabel}\". \"${S.nextLabel}\" stays disabled until a test with the current settings passes.`);
+  if (S.lockedHint==="hint") L.push("- While a button is locked, show one hint line under the buttons: \"Test the connection first\" (or \"Tick the box to …\").");
+  L.push(`- Changing the connection type, key, credentials, address or port clears the result and locks \"${S.nextLabel}\" again. A passed test is reused by ${S.nextLabel} (no second probe), as now.`);
+  L.push("");
+  L.push("Edit device:");
+  L.push("- Remove the Test connection row (and its device-details result) from the Connection card.");
+  L.push({
+    cardbtn:"- Put a full-width tonal \"Test connection\" button at the bottom of the Connection card (below the type row and key fields). It tests the unsaved settings.",
+    header:"- Put a Test connection icon button in the header, left of Save. It tests the unsaved settings; the icon shows a spinner while testing and the result is a snackbar.",
+    end:"- Put an outlined full-width \"Test connection\" button at the end of the page, after the Address card and before Remove device. It tests the unsaved settings.",
+    save:"- No Test connection button. When Save is pressed and the connection settings (type, key, credentials, address, port) changed, Save shows a spinner and tests first: on success it saves; on failure an AlertDialog \"Connection failed — <device> did not answer with the new settings. Save anyway?\" with Cancel / Save anyway. Unchanged connection settings save without a test.",
+  }[S.editPlace]);
+  L.push("");
+  const res = S.editPlace==="header" && S.result!=="snack" ? `${label("result")} (header icon in Edit device always uses a snackbar)` : label("result");
+  L.push(`Result display (both screens): ${res}. ${{line:"A single line: green ✓ \"Connection works\" or red ✕ \"Failed\".",button:"The test button itself turns green with ✓ \"Works\" or red with ✕ \"Failed\"; tapping it again retests.",snack:"A snackbar: \"Connection works\" or \"Connection failed\"."}[S.result]} ${S.failDetail==="reason"?"On failure add one short reason (\"wrong key\", \"no answer\", \"encryption required\"), no addresses.":"On failure show only \"Failed\", no reason."} Status colours (online/error roles) always come with the text. Colours from Palette.kt roles only (DESIGN_RULES).`);
+  document.getElementById("prompt").textContent = L.join("\n");
+}
+document.getElementById("copy").onclick = ()=>{ navigator.clipboard.writeText(document.getElementById("prompt").textContent); const b=document.getElementById("copy"); b.textContent="Copied"; setTimeout(()=>b.textContent="Copy prompt",1200); };
+document.getElementById("reset").onclick = ()=>{ Object.assign(A,{ack:false,test:"idle",key:"",snack:null,added:false}); Object.assign(E,{test:"idle",snack:null,dirty:false,dialog:null,saved:false,saving:false}); render(); };
+render();
+</script>
+</body>
+</html>
