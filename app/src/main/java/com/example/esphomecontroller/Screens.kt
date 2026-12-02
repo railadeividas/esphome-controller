@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -90,10 +91,41 @@ fun DeviceAvatar(icon: ImageVector, connected: Boolean, size: Dp = ListIconSize,
     }
 }
 
+/** Gap between the parts of a centred empty state (icon, text, button); twice [PageGap], fixed like the other layout tokens. */
+private val HeroGap = PageGap * 2
+
+/** The Devices tab before anything is added: what the app does, one Add device button and what discovery has already found. */
+@Composable
+private fun EmptyDevices(foundNew: Int, onAdd: () -> Unit, compact: Boolean, modifier: Modifier = Modifier) {
+    val gap = if (compact) PageGap else HeroGap
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(if (compact) 64.dp else 96.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(if (compact) 32.dp else 48.dp))
+        }
+        Spacer(Modifier.height(gap))
+        Text("No devices yet", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(GroupGap))
+        Text("Add your ESPHome devices to see and control them here. The app talks to them directly on your Wi-Fi, without a hub or cloud.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = if (compact) 560.dp else 360.dp))
+        Spacer(Modifier.height(gap))
+        Button(onClick = onAdd, modifier = Modifier.widthIn(min = 200.dp)) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Add device")
+        }
+        if (foundNew > 0) {
+            Spacer(Modifier.height(PageGap))
+            Text(if (foundNew == 1) "1 device found on this Wi-Fi" else "$foundNew devices found on this Wi-Fi",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (String) -> Unit, onAdd: () -> Unit) {
-    ScreenHeader("Devices", subtitle = deviceCount(store.devices.size)) {
+fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, foundNew: Int, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    ScreenHeader("Devices", subtitle = if (store.devices.isEmpty()) "No devices" else deviceCount(store.devices.size)) {
         IconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add device") }
     }
     val scope = rememberCoroutineScope()
@@ -104,10 +136,11 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
         scope.launch { delay(1200); refreshing = false }
     }) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
+        // Tall windows: centred in the space a list would use, a little above the middle.
+        // Short windows (a phone in landscape) get a smaller version at its own height, so the button always fits.
         if (store.devices.isEmpty()) item {
-            MessageCard(Icons.Default.Memory, "No devices yet", "Add the ESPHome devices on your network, or set up a new one.") {
-                Button(onClick = onAdd) { Text("Add device") }
-            }
+            val compact = LocalConfiguration.current.screenHeightDp < 560
+            EmptyDevices(foundNew, onAdd, compact, if (compact) Modifier.padding(top = GroupGap) else Modifier.fillParentMaxHeight(0.8f))
         }
         items(store.devices, key = { it.id }) { d ->
             val session = manager.sessions[d.id]

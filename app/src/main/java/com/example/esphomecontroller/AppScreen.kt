@@ -203,7 +203,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         Page.DASHBOARD -> DashboardScreen(store, dashboards, manager, onManageDashboards = { settingsPage = SettingsPage.DASHBOARDS; page = Page.SETTINGS }, onOpenDevice = { selectedDevice = it; page = Page.DEVICES })
                         Page.DEVICES -> {
                             val device = store.devices.firstOrNull { it.id == selectedDevice }
-                            if (device == null) DeviceListScreen(store, manager, onOpen = { selectedDevice = it }, onAdd = { adding = AddStep.List })
+                            if (device == null) DeviceListScreen(store, manager, foundNew = discovered.values.count { !store.contains(it.serviceName) }, onOpen = { selectedDevice = it }, onAdd = { adding = AddStep.List })
                             else DeviceDetailScreen(store, manager, device, onBack = { selectedDevice = null }, onEdit = { edit(device, false) })
                         }
                         Page.SETTINGS -> SettingsScreen(store, dashboards, manager, settingsPage, onOpen = { settingsPage = it })
