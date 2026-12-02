@@ -66,23 +66,18 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
     SettingsList {
         item {
             SettingsGroup {
-                val default = dashboards.dashboards.firstOrNull { it.id == dashboards.defaultId }?.name
-                SettingsRow(Icons.Default.Dashboard, DashboardsColor, "Dashboards", listOfNotNull(count(dashboards.dashboards.size, "dashboard"), default?.let { "default: $it" }).joinToString(" · "), onClick = { onOpen(SettingsPage.DASHBOARDS) }, chevron = true)
+                SettingsRow(Icons.Default.Dashboard, DashboardsColor, "Dashboards", null, onClick = { onOpen(SettingsPage.DASHBOARDS) }, chevron = true)
                 SettingsDivider()
-                SettingsRow(Icons.Default.Place, LocationsColor, "Locations", "${count(store.locations.size, "location")} · ${deviceCount(store.devices.size)}", onClick = { onOpen(SettingsPage.LOCATIONS) }, chevron = true)
+                SettingsRow(Icons.Default.Place, LocationsColor, "Locations", null, onClick = { onOpen(SettingsPage.LOCATIONS) }, chevron = true)
             }
         }
         item {
             SettingsGroup {
-                SettingsRow(Icons.Default.Palette, AppearanceColor, "Appearance", "${themeLabel(store.theme)} theme · ${store.style.label}${if (store.pureBlack) " · black background" else ""} · navigation labels ${if (store.navLabels) "on" else "off"}", onClick = { onOpen(SettingsPage.APPEARANCE) }, chevron = true)
+                SettingsRow(Icons.Default.Palette, AppearanceColor, "Appearance", null, onClick = { onOpen(SettingsPage.APPEARANCE) }, chevron = true)
                 SettingsDivider()
-                val c = store.chart
-                SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Chart", "${c.line.label} line · ${ChartSettings.windowLabel(c.windowSeconds)} · ${c.heightDp} dp", onClick = { onOpen(SettingsPage.CHART) }, chevron = true)
+                SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Chart", null, onClick = { onOpen(SettingsPage.CHART) }, chevron = true)
                 SettingsDivider()
-                val l = store.logs
-                SettingsRow(Icons.AutoMirrored.Filled.Article, LogsColor, "Logs", listOfNotNull(
-                    "${l.level.label} level", "${levelChips.count { (_, g) -> g.all { it in l.shownLevels } }} of ${levelChips.size} levels shown", "dump config".takeIf { l.dumpConfigOnOpen },
-                ).joinToString(" · "), onClick = { onOpen(SettingsPage.LOGS) }, chevron = true)
+                SettingsRow(Icons.AutoMirrored.Filled.Article, LogsColor, "Logs", null, onClick = { onOpen(SettingsPage.LOGS) }, chevron = true)
             }
         }
         item {
