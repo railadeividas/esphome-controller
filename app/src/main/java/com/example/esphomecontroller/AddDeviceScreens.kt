@@ -226,9 +226,9 @@ fun ProgressSteps(steps: kotlin.collections.List<ProgressStep>, current: Int, fa
 }
 
 private val CONNECT_MODES = listOf(
-    "encrypted" to ("Encrypted" to "Native API with the device's encryption key"),
-    "plain" to ("Unencrypted" to "Native API without encryption"),
-    "web" to ("Web server" to "HTTP, optionally with a username and password"),
+    Triple("encrypted", "Encrypted", "Native API with the device's encryption key"),
+    Triple("plain", "Unencrypted", "Native API without encryption"),
+    Triple("web", "Web server", "HTTP, optionally with a username and password"),
 )
 
 private sealed interface ConnectState {
@@ -240,15 +240,17 @@ private sealed interface ConnectState {
 }
 
 /**
- * Adding one device: step 1 asks only what the device needs (its key, or a confirmation that it is not encrypted),
- * tests the connection and shows real progress; step 2 shows what was found and asks for name, location and dashboard.
- * Connection type, address and port are under Connection options. Nothing falls back to a weaker connection without
- * the user choosing it: an unencrypted device always needs the "I understand" tick, and the web server is only used
- * when picked under Connection options.
+ * Adding one device, laid out like Edit device (cards of rows, shared parts in DeviceForm.kt): step 1 asks only what
+ * the device needs (its key, or a confirmation that it is not encrypted) in the Connection card, with the address in
+ * its own card, tests the connection and shows real progress; step 2 shows what was found and asks for the name,
+ * location and area, and the dashboard. Nothing falls back to a weaker connection without the user choosing it: an
+ * unencrypted device always needs the "I understand" tick, and the web server is only used when picked as the type.
  */
 @Composable
 fun ConnectDeviceScreen(
     candidate: AddCandidate, store: LocationStore, dashboardName: String, secrets: SecretStore,
+    /** The area another device's ESPHome config reports, for the suggested areas. */
+    espAreaOf: (String) -> String?,
     onBack: () -> Unit, onAdd: (device: LocationStore.Device, addToDashboard: Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -261,7 +263,7 @@ fun ConnectDeviceScreen(
     var keyError by remember(candidate) { mutableStateOf<String?>(null) }
     // Unencrypted connections are a deliberate choice every time (security rule, not a setting).
     var confirmed by remember(candidate) { mutableStateOf(false) }
-    var options by remember(candidate) { mutableStateOf(false) }
+    var choosingType by remember(candidate) { mutableStateOf(false) }
     var host by remember(candidate) { mutableStateOf(candidate.host) }
     var port by remember(candidate) { mutableStateOf(candidate.port.toString()) }
     var follow by remember(candidate) { mutableStateOf(candidate.followDiscovery) }
@@ -280,7 +282,7 @@ fun ConnectDeviceScreen(
 
     /** What is missing before connecting, or null when ready. */
     fun missing(): String? = when {
-        endpoint() == null -> "Enter a valid address and port under Connection options."
+        endpoint() == null -> "Enter a valid address and port."
         encryptedTooOld -> "Encrypted connections need Android 13 or newer."
         mode == "encrypted" && decodeNoiseKey(key) == null -> if (key.isBlank()) "Enter or paste the encryption key." else "The key is 32 bytes in Base64: 44 characters ending in =."
         (mode == "plain" || web) && !confirmed -> "Tick the box to connect without encryption."
@@ -289,7 +291,7 @@ fun ConnectDeviceScreen(
     }
 
     fun connect() {
-        missing()?.let { if (mode == "encrypted") keyError = it else note = it; if (endpoint() == null) options = true; return }
+        missing()?.let { if (mode == "encrypted") keyError = it else note = it; return }
         val e = endpoint()!!
         keyError = null
         // The web server has no handshake to test here; its first session reports problems on the device page.
@@ -330,7 +332,7 @@ fun ConnectDeviceScreen(
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
         if (done != null) {
-            FinishStep(candidate, done, mode ?: "plain", store, dashboardName) { name, locationId, toDashboard ->
+            FinishStep(candidate, done, mode ?: "plain", store, dashboardName, espAreaOf) { name, locationId, areaChoice, toDashboard ->
                 val e = endpoint() ?: return@FinishStep
                 val finalMode = if (web) (if (username.isNotBlank()) "web_auth" else "web") else mode ?: "plain"
                 try {
@@ -341,12 +343,15 @@ fun ConnectDeviceScreen(
                     }
                 } catch (_: Exception) { note = "Could not store the credentials securely. Try again."; state = ConnectState.Input; return@FinishStep }
                 key = ""; password = ""
-                onAdd(LocationStore.Device(candidate.id, name, joinAddress(e.host, e.port), finalMode, follow && candidate.followDiscovery, locationId), toDashboard)
+                onAdd(LocationStore.Device(candidate.id, name, joinAddress(e.host, e.port), finalMode, follow && candidate.followDiscovery, locationId, areaChoice), toDashboard)
             }
             return@Column
         }
 
-        DeviceHead(candidate.name, candidate.details ?: joinAddress(host, port.toIntOrNull() ?: candidate.port))
+        // The device being added.
+        AppCard {
+            AppListRow(candidate.name, candidate.details ?: joinAddress(host, port.toIntOrNull() ?: candidate.port), leading = { CircleIcon(Icons.Default.Memory, LocalAppColors.current.settingsIcons[2]) })
+        }
 
         when (val s = state) {
             is ConnectState.Working, is ConnectState.Problem -> {
@@ -357,16 +362,21 @@ fun ConnectDeviceScreen(
                     ProgressStep("Reading its controls", "Lights, switches and sensors"),
                 )
                 val current = when (stage) { null -> 0; ProbeStage.REACHED -> 1; ProbeStage.HANDSHAKE_DONE, ProbeStage.LISTING -> 2 }
-                ProgressSteps(steps, current, failed = s is ConnectState.Problem)
+                PageSectionTitle("Connecting", Modifier.padding(top = GroupGap))
+                AppCard {
+                    Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+                        ProgressSteps(steps, current, failed = s is ConnectState.Problem)
+                        if (s is ConnectState.Problem) Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 if (s is ConnectState.Problem) {
-                    Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Button(onClick = ::connect, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
                     if (s.unreachable) OutlinedButton(onClick = {
                         if (mode == null) { pick("encrypted"); note = "Choose how the device connects, then add it without testing." }
-                        allowUntested = true; options = mode == null || options; state = ConnectState.Input
+                        allowUntested = true; state = ConnectState.Input
                         if (missing() == null) addUntested()
                     }, modifier = Modifier.fillMaxWidth()) { Text("Add anyway, connect when it's online") }
-                    TextButton(onClick = { options = true; state = ConnectState.Input }) { Text("Change connection options") }
+                    TextButton(onClick = { state = ConnectState.Input }) { Text("Change connection settings") }
                 } else OutlinedButton(onClick = { state = ConnectState.Input }) { Text("Cancel") }
                 return@Column
             }
@@ -374,72 +384,52 @@ fun ConnectDeviceScreen(
         }
 
         note?.let { NoteRow(Icons.Default.Info, it) }
-        when {
-            web -> {
-                UnencryptedWarning("The web server uses plain HTTP. Others on this Wi-Fi can see and control the device, and see the password if you use one.", confirmed) { confirmed = it }
-                OutlinedTextField(username, { username = it }, label = { Text("Username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            }
-            mode == "encrypted" -> {
-                if (encryptedTooOld) Text("Encrypted connections need Android 13 or newer.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                else {
-                    if (note == null) Text("This device only accepts encrypted connections. Copy the key from api: encryption: key: in its ESPHome configuration.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
-                        key, { key = it; keyError = null }, label = { Text("Encryption key") }, singleLine = true, isError = keyError != null,
-                        visualTransformation = PasswordVisualTransformation(),
-                        supportingText = { Text(keyError ?: "44 characters ending in =") },
-                        trailingIcon = { IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { key = it; keyError = null } }) { Icon(Icons.Default.ContentPaste, contentDescription = "Paste key") } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+
+        // Connection: type, then only what that type needs.
+        PageSectionTitle("Connection", Modifier.padding(top = GroupGap))
+        AppCard {
+            val type = CONNECT_MODES.firstOrNull { it.first == mode }
+            ConnectionTypeRow(type?.second ?: "Found out when connecting", type?.third ?: "The app asks for a key only if the device needs one", encrypted = mode == "encrypted") { choosingType = true }
+            when {
+                mode == "encrypted" && encryptedTooOld -> CardNote("Encrypted connections need Android 13 or newer.", MaterialTheme.colorScheme.error)
+                mode == "encrypted" -> OutlinedTextField(
+                    key, { key = it; keyError = null }, label = { Text("Encryption key") }, singleLine = true, isError = keyError != null,
+                    visualTransformation = PasswordVisualTransformation(),
+                    supportingText = { Text(keyError ?: "From api: encryption: key: in its ESPHome configuration, 44 characters ending in =") },
+                    trailingIcon = { IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { key = it; keyError = null } }) { Icon(Icons.Default.ContentPaste, contentDescription = "Paste key") } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = CardPadding).padding(bottom = 8.dp),
+                )
+                web -> Column(Modifier.padding(start = CardPadding, end = CardPadding, bottom = CardPadding), verticalArrangement = Arrangement.spacedBy(PageGap)) {
+                    OutlinedTextField(username, { username = it }, label = { Text("Username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(password, { password = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 }
             }
-            mode == "plain" -> UnencryptedWarning(
-                "Others on this Wi-Fi can see and control this device." + if (candidate.advert == EncryptionAdvert.AVAILABLE) " You can add an encryption key to its configuration later." else "",
-                confirmed,
-            ) { confirmed = it; if (it && note?.startsWith("Tick") == true) note = null }
-            else -> Text("The device does not say whether it uses encryption. The app connects to find out and asks for a key only if it needs one.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (mode == "plain" || web) {
+                RowDivider()
+                AppListRow(
+                    "I understand, connect without encryption",
+                    if (web) "Plain HTTP: others on this Wi-Fi can see and control the device, and see the password if you use one."
+                    else "Others on this Wi-Fi can see and control this device." + if (candidate.advert == EncryptionAdvert.AVAILABLE) " You can add an encryption key to its configuration later." else "",
+                    leading = { CircleIcon(Icons.Default.LockOpen, ConnectionIconColor) },
+                    onClick = { confirmed = !confirmed; if (confirmed && note?.startsWith("Tick") == true) note = null },
+                ) { Checkbox(checked = confirmed, onCheckedChange = { confirmed = it; if (it && note?.startsWith("Tick") == true) note = null }) }
+            }
         }
-        Button(onClick = ::connect, enabled = !encryptedTooOld, modifier = Modifier.fillMaxWidth()) { Text(if (web) "Continue" else "Connect") }
+
+        // Address: found by discovery or typed in.
+        PageSectionTitle("Address", Modifier.padding(top = GroupGap))
+        AddressCard(
+            follow = if (candidate.followDiscovery) follow else null, onFollow = { follow = it },
+            host = host, onHost = { host = it; lookup = null }, port = port, onPort = { port = it; lookup = null },
+            hostEnabled = !(follow && candidate.followDiscovery),
+        )
+
+        Button(onClick = ::connect, enabled = !encryptedTooOld, modifier = Modifier.fillMaxWidth().padding(top = GroupGap)) { Text(if (web) "Continue" else "Connect") }
         if (allowUntested && !web) OutlinedButton(onClick = ::addUntested, modifier = Modifier.fillMaxWidth()) { Text("Add without testing") }
-
-        TextButton(onClick = { options = !options }, modifier = Modifier.trimVertical(8.dp)) { Text(if (options) "Hide connection options" else "Connection options") }
-        if (options) {
-            CONNECT_MODES.forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth().selectable(selected = mode == value || (value == "web" && web), role = Role.RadioButton, onClick = { pick(value) }), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = mode == value, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(label.first, style = MaterialTheme.typography.bodyLarge)
-                        Text(label.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            if (candidate.followDiscovery) Row(Modifier.fillMaxWidth().clickable { follow = !follow }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Follow the device when its address changes", style = MaterialTheme.typography.bodyLarge)
-                    Text("Finds it again through discovery", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = follow, onCheckedChange = { follow = it })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(host, { host = it; lookup = null }, label = { Text("Address") }, singleLine = true, enabled = !(follow && candidate.followDiscovery), modifier = Modifier.weight(1f))
-                OutlinedTextField(port, { port = it.filter(Char::isDigit); lookup = null }, label = { Text("Port") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp))
-            }
-        }
     }
-}
 
-@Composable
-private fun DeviceHead(name: String, details: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-    CircleIcon(Icons.Default.Memory, MaterialTheme.colorScheme.primary)
-    Column(Modifier.weight(1f)) {
-        Text(name, style = MaterialTheme.typography.titleMedium)
-        Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    if (choosingType) ConnectionTypeDialog(CONNECT_MODES, selected = mode, onPick = { pick(it); choosingType = false }, onDismiss = { choosingType = false })
 }
 
 @Composable
@@ -450,94 +440,56 @@ private fun NoteRow(icon: ImageVector, text: String) = AppCard {
     }
 }
 
-/** The warning and the tick every unencrypted connection needs before it is used. */
-@Composable
-private fun UnencryptedWarning(text: String, confirmed: Boolean, onConfirm: (Boolean) -> Unit) = AppCard {
-    Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(GroupGap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(Icons.Default.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column {
-                Text("Not encrypted", style = MaterialTheme.typography.titleSmall)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Row(Modifier.fillMaxWidth().clickable { onConfirm(!confirmed) }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = confirmed, onCheckedChange = onConfirm)
-            Text("I understand, connect without encryption", style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-/** Step 2: what was found, then name, location and dashboard. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Step 2: what was found, then the name, the place (location and area) and the dashboard, as cards like Edit device. */
 @Composable
 private fun FinishStep(
-    candidate: AddCandidate, done: ConnectState.Done, mode: String, store: LocationStore, dashboardName: String,
-    onAdd: (name: String, locationId: String?, addToDashboard: Boolean) -> Unit,
+    candidate: AddCandidate, done: ConnectState.Done, mode: String, store: LocationStore, dashboardName: String, espAreaOf: (String) -> String?,
+    onAdd: (name: String, locationId: String?, areaChoice: String?, addToDashboard: Boolean) -> Unit,
 ) {
     val result = done.result
-    val area = result?.info?.area.orEmpty()
+    // The area its ESPHome config reports; null when it was added without a test (known once it connects).
+    val espArea = result?.info?.area
     var name by remember(candidate) { mutableStateOf(result?.info?.displayName?.ifBlank { null } ?: candidate.name) }
     var locationId by remember(candidate) { mutableStateOf<String?>(null) }
+    var areaChoice by remember(candidate) { mutableStateOf<String?>(null) }
     var toDashboard by remember(candidate) { mutableStateOf(store.deviceUi.addToDashboard) }
-    var newLocation by remember { mutableStateOf<String?>(null) }
     val palette = LocalAppColors.current
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (result != null) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = palette.online, modifier = Modifier.size(38.dp))
-        else CircleIcon(Icons.Default.Memory, MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            Text(when {
+    AppCard {
+        val summary = if (result != null) listOfNotNull(
+            "${result.info.entityCount} controls and sensors",
+            result.info.esphomeVersion.takeIf { it.isNotBlank() }?.let { "ESPHome $it" },
+        ).joinToString(" · ") + (entityKindsSummary(result.info.kinds).takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
+        else done.untestedNote.orEmpty()
+        AppListRow(
+            when {
                 result == null -> if (mode == "web") "Web server" else candidate.name
                 result.encrypted -> "Connected securely"
                 else -> "Connected, not encrypted"
-            }, style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (result != null) listOfNotNull(
-                    "${result.info.entityCount} controls and sensors",
-                    result.info.esphomeVersion.takeIf { it.isNotBlank() }?.let { "ESPHome $it" },
-                ).joinToString(" · ") else done.untestedNote.orEmpty(),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    result?.info?.kinds?.let(::entityKindsSummary)?.takeIf { it.isNotBlank() }?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-
-    PageSectionTitle("Location", Modifier.padding(top = GroupGap))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = locationId == null, onClick = { locationId = null }, label = { Text("No location") })
-        store.locations.forEach { l -> FilterChip(selected = locationId == l.id, onClick = { locationId = l.id }, label = { Text(l.name) }) }
-        AssistChip(onClick = { newLocation = "" }, label = { Text("New location") }, leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp)) })
-    }
-    // The area is resolved inside the chosen location (see Areas); it is created there if the location has none.
-    if (area.isNotBlank()) Text(
-        locationId?.let { id -> "Goes into area “${Areas.matching(store.areas, id, area)?.name ?: area.trim()}” of ${store.locationName(id)}." }
-            ?: "Its configuration says area “${area.trim()}”. Pick a location to put it in that area there.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-
-    Row(Modifier.fillMaxWidth().padding(top = GroupGap).clickable { toDashboard = !toDashboard }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Add to dashboard “$dashboardName”", style = MaterialTheme.typography.bodyLarge)
-            Text("As a new section with its main controls", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = toDashboard, onCheckedChange = { toDashboard = it })
-    }
-    Button(onClick = { onAdd(name.trim().ifBlank { candidate.name }, locationId, toDashboard) }, modifier = Modifier.fillMaxWidth()) { Text("Add device") }
-
-    newLocation?.let { text ->
-        AlertDialog(
-            onDismissRequest = { newLocation = null }, title = { Text("New location") },
-            text = { OutlinedTextField(text, { newLocation = it }, label = { Text("Name") }, singleLine = true) },
-            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = {
-                locationId = store.addLocation(text); newLocation = null
-            }) { Text("Add") } },
-            dismissButton = { TextButton(onClick = { newLocation = null }) { Text("Cancel") } },
+            },
+            summary,
+            leading = { if (result != null) CircleIcon(Icons.Default.CheckCircle, palette.online) else CircleIcon(Icons.Default.Memory, palette.settingsIcons[2]) },
         )
     }
+
+    AppCard {
+        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(CardPadding))
+    }
+
+    PageSectionTitle("Place", Modifier.padding(top = GroupGap))
+    PlaceCard(
+        store.locations.map { it.id to it.name }, locationId, areaChoice, onChange = { l, a -> locationId = l; areaChoice = a },
+        store.areas, espArea, createdWhen = "add the device", onCreateArea = store::addArea, onCreateLocation = store::addLocation,
+        suggestedAreas = { loc -> Areas.suggested(store.areas, store.devices, loc, candidate.id, espArea, espAreaOf, store.deviceUi.suggestedAreas) },
+    )
+
+    PageSectionTitle("Dashboard", Modifier.padding(top = GroupGap))
+    AppCard {
+        AppListRow("Add to “$dashboardName”", "As a new section with its main controls", leading = { CircleIcon(Icons.Default.Dashboard, palette.settingsIcons[0]) },
+            onClick = { toDashboard = !toDashboard }) { Switch(checked = toDashboard, onCheckedChange = { toDashboard = it }, modifier = Modifier.padding(end = 8.dp)) }
+    }
+
+    Button(onClick = { onAdd(name.trim().ifBlank { candidate.name }, locationId, areaChoice, toDashboard) }, modifier = Modifier.fillMaxWidth().padding(top = GroupGap)) { Text("Add device") }
 }
 
 /**

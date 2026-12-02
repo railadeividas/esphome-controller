@@ -1,0 +1,218 @@
+package com.example.esphomecontroller
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Weekend
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/*
+ * Parts shared by Edit device and Add device: every group is an AppCard of AppListRows; location and area are picked
+ * in bottom sheets, the connection type in a dialog.
+ */
+
+/** Row icon colours of the device forms (DESIGN_RULES §2: they reuse the Settings category colours). */
+val PlaceIconColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
+val ConnectionIconColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
+
+/** Keys of the picker items that are not areas or locations. */
+private const val SAME_AS_DEVICE = "__same"
+private const val NO_LOCATION = "__none"
+
+/** One choice in a picker list. */
+data class PickerItem(val key: String, val title: String, val summary: String? = null)
+
+/** A radio row of a picker list or a choice dialog. */
+@Composable
+fun RadioRow(selected: Boolean, title: String, summary: String? = null, horizontal: Dp = 24.dp, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = horizontal, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** Divider between rows of one card, starting under the row text. */
+@Composable
+fun RowDivider() = HorizontalDivider(Modifier.padding(start = ListTextInset, end = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+
+/** Muted text inside a card, lined up with the row text above it. */
+@Composable
+fun CardNote(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(start = ListTextInset, end = CardPadding, bottom = 12.dp))
+
+/**
+ * A bottom sheet with a radio list: [top] choices, the searchable [items], then [bottom] choices. A search field appears
+ * once there are [searchFrom] items (0 = never) and, while used, only matching items are listed; [suggested] items are
+ * shown first under "Suggested" while nothing is searched. The last row creates a new item, named after the search text.
+ */
+@Composable
+fun PickerSheet(
+    title: String, top: List<PickerItem>, items: List<PickerItem>, bottom: List<PickerItem>, suggested: List<PickerItem>,
+    selected: String, searchFrom: Int, searchHint: String, allHeading: String, newLabel: String,
+    onNew: (String) -> Unit, onPick: (String) -> Unit, onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val searchable = searchFrom > 0 && items.size >= searchFrom
+    val searching = searchable && query.isNotBlank()
+    @Composable fun rows(list: List<PickerItem>) = list.forEach { RadioRow(it.key == selected, it.title, it.summary) { onPick(it.key) } }
+    @Composable fun heading(text: String) = PageSectionTitle(text, Modifier.padding(start = 24.dp, top = GroupGap, bottom = 4.dp))
+    AppBottomSheet(onDismiss) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+        if (searchable) OutlinedTextField(
+            query, { query = it }, placeholder = { Text(searchHint) }, singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        if (searching) {
+            val matches = items.filter { Areas.matchesQuery(it.title, query) }
+            rows(matches)
+            if (matches.isEmpty()) Text("Nothing matches “${query.trim()}”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+        } else {
+            if (suggested.isNotEmpty()) { heading("Suggested"); rows(suggested); heading(allHeading) }
+            rows(top); rows(items); rows(bottom)
+        }
+        HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+        TextButton(onClick = { onNew(if (searching) query.trim() else "") }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (searching) "$newLabel “${query.trim()}”" else newLabel)
+        }
+    }
+}
+
+/**
+ * The Place card: Location and Area rows that open [PickerSheet]s, with "New location" and "New area" dialogs.
+ * [areaChoice] follows [LocationStore.Device.areaChoice] (null = the ESPHome area, [AREA_NONE], or an area id) and is
+ * reset when the location changes. [espArea] is the area the device's ESPHome config reports (null while unknown);
+ * [createdWhen] finishes "created when you …" for an ESPHome area the location does not have yet.
+ */
+@Composable
+fun PlaceCard(
+    locations: List<Pair<String, String>>, locationId: String?, areaChoice: String?, onChange: (locationId: String?, areaChoice: String?) -> Unit,
+    areas: List<Area>, espArea: String?, createdWhen: String,
+    onCreateArea: (locationId: String, name: String) -> Area?, onCreateLocation: (name: String) -> String?,
+    suggestedAreas: (locationId: String) -> List<Area>,
+) {
+    val searchFrom = LocalDeviceSettings.current.searchFrom
+    var picking by remember { mutableStateOf<String?>(null) } // "location" or "area"
+    var creating by remember { mutableStateOf<Pair<String, String>?>(null) } // ("location" | "area", initial name)
+    val location = locationId
+    val locationName = locations.firstOrNull { it.first == location }?.second
+
+    /** What "Same as the device" means right now. */
+    val reported = when {
+        espArea == null -> "known once it connects"
+        espArea.isBlank() -> "no area in its ESPHome config"
+        location != null && Areas.matching(areas, location, espArea) == null -> "“${espArea.trim()}”, created when you $createdWhen"
+        else -> "“${espArea.trim()}”"
+    }
+    val areaSummary = when {
+        location == null -> "Choose a location first"
+        areaChoice == null -> "Same as the device · $reported"
+        areaChoice == AREA_NONE -> "No area"
+        else -> areas.firstOrNull { it.id == areaChoice && it.locationId == location }?.name ?: "Same as the device · $reported"
+    }
+
+    AppCard {
+        AppListRow("Location", locationName ?: "No location", leading = { CircleIcon(Icons.Default.Place, PlaceIconColor) }, onClick = { picking = "location" }, chevron = true)
+        RowDivider()
+        AppListRow("Area", areaSummary, leading = { CircleIcon(Icons.Default.Weekend, PlaceIconColor) }, onClick = if (location != null) { { picking = "area" } } else null, chevron = location != null)
+    }
+
+    when (picking) {
+        "location" -> PickerSheet(
+            title = "Location",
+            top = listOf(PickerItem(NO_LOCATION, "No location")), items = locations.map { (id, n) -> PickerItem(id, n) }, bottom = emptyList(),
+            suggested = emptyList(), selected = location ?: NO_LOCATION, searchFrom = searchFrom, searchHint = "Search locations",
+            allHeading = "All locations", newLabel = "New location", onNew = { picking = null; creating = "location" to it },
+            onPick = { k -> val id = k.takeIf { it != NO_LOCATION }; if (id != locationId) onChange(id, null); picking = null },
+            onDismiss = { picking = null },
+        )
+        "area" -> if (location != null) {
+            val here = areas.filter { it.locationId == location }.sortedBy { it.name.lowercase() }
+            val suggested = suggestedAreas(location).filter { a -> here.any { it.id == a.id } }
+            PickerSheet(
+                title = "Area in ${locationName ?: "this location"}",
+                top = listOf(PickerItem(SAME_AS_DEVICE, "Same as the device", reported.replaceFirstChar { it.uppercase() })),
+                items = here.map { PickerItem(it.id, it.name) }, bottom = listOf(PickerItem(AREA_NONE, "No area")),
+                suggested = suggested.map { PickerItem(it.id, it.name) },
+                selected = areaChoice ?: SAME_AS_DEVICE, searchFrom = searchFrom, searchHint = "Search areas",
+                allHeading = "All areas", newLabel = "New area", onNew = { picking = null; creating = "area" to it },
+                onPick = { k -> onChange(location, k.takeIf { it != SAME_AS_DEVICE }); picking = null },
+                onDismiss = { picking = null },
+            )
+        }
+    }
+    creating?.let { (kind, initialName) ->
+        if (kind == "area" && location != null) RenameDialog("New area", initialName, confirm = "Create", error = { Areas.nameError(areas, location, it) }, onDismiss = { creating = null }) { n ->
+            onCreateArea(location, n)?.let { onChange(location, it.id) }; creating = null
+        }
+        if (kind == "location") RenameDialog("New location", initialName, confirm = "Create",
+            error = { n -> "A location with this name already exists".takeIf { locations.any { Areas.normalize(it.second) == Areas.normalize(n) } } },
+            onDismiss = { creating = null }) { n ->
+            onCreateLocation(n)?.let { id -> onChange(id, null) }; creating = null
+        }
+    }
+}
+
+/** The connection type row of a Connection card; opens [ConnectionTypeDialog]. */
+@Composable
+fun ConnectionTypeRow(title: String, summary: String, encrypted: Boolean, onClick: () -> Unit) =
+    AppListRow(title, summary, leading = { CircleIcon(if (encrypted) Icons.Default.Lock else Icons.Default.LockOpen, ConnectionIconColor) }, onClick = onClick, chevron = true)
+
+/** A radio list of connection types: [options] are (key, label, description), in the order shown. */
+@Composable
+fun ConnectionTypeDialog(options: List<Triple<String, String, String>>, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Connection type") },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) { // insets: inside an AlertDialog
+            options.forEach { (key, label, description) -> RadioRow(selected == key, label, description, horizontal = 0.dp) { onPick(key) } }
+        }
+    },
+    confirmButton = {},
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)
+
+/**
+ * The Address card. With [follow] non-null it starts with the "Follow the device's address" switch, which disables
+ * the address field ([hostEnabled]/[portEnabled] say what stays editable). [extra] adds rows at the end.
+ */
+@Composable
+fun AddressCard(
+    follow: Boolean?, onFollow: (Boolean) -> Unit, host: String, onHost: (String) -> Unit, port: String, onPort: (String) -> Unit,
+    hostLabel: String = "Address", hostEnabled: Boolean = true, portEnabled: Boolean = true,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) = AppCard {
+    if (follow != null) AppListRow(
+        "Follow the device's address", "Update it automatically when the device moves",
+        leading = { CircleIcon(Icons.Default.Sync, ConnectionIconColor) }, onClick = { onFollow(!follow) },
+    ) { Switch(checked = follow, onCheckedChange = onFollow, modifier = Modifier.padding(end = 8.dp)) }
+    Row(Modifier.padding(start = CardPadding, end = CardPadding, top = if (follow == null) CardPadding else 4.dp, bottom = CardPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(host, onHost, label = { Text(hostLabel) }, singleLine = true, enabled = hostEnabled, modifier = Modifier.weight(1f))
+        OutlinedTextField(port, { onPort(it.filter(Char::isDigit)) }, label = { Text("Port") }, singleLine = true, enabled = portEnabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp))
+    }
+    extra()
+}

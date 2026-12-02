@@ -193,7 +193,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         AddStep.List -> AddDeviceScreen(store, discovered, scan, onBack = { adding = null }, onPick = ::pick,
                             onManual = { adding = AddStep.Manual }, onProvision = { adding = AddStep.Provision }, onOpenDevice = { adding = null; selectedDevice = it })
                         is AddStep.Connect -> ConnectDeviceScreen(add.candidate, store, dashboards.dashboards.firstOrNull { it.id == dashboards.defaultId }?.name ?: "Dashboard",
-                            manager.secrets, onBack = { adding = AddStep.List }, onAdd = ::added)
+                            manager.secrets, espAreaOf = { manager.details(it)?.area }, onBack = { adding = AddStep.List }, onAdd = ::added)
                         AddStep.Manual -> ManualAddressScreen(store, onBack = { adding = AddStep.List }, onFound = { adding = AddStep.Connect(it) }, onOpenDevice = { adding = null; selectedDevice = it })
                         AddStep.Provision -> ProvisionScreen(discovered, scan, onBack = { adding = AddStep.List },
                             onFound = { pick(AddCandidate.from(it)) })

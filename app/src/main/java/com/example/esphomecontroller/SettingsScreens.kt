@@ -716,7 +716,7 @@ private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) =
 
 /** Divider starting under the row text, past the icon. */
 @Composable
-private fun SettingsDivider() = HorizontalDivider(Modifier.padding(start = ListTextInset, end = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+private fun SettingsDivider() = RowDivider()
 
 @Composable
 private fun SettingsRow(

@@ -31,7 +31,7 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 | `powerOff`, `powerOffIcon` | `surfaceContainerHighest` | Idle grey: offline dot on device avatars, inactive tracks |
 | `navBackground`, `navLabel`, `navIcon` | | Bottom bar and navigation rail |
 | `sheet`, `scrim` | `surfaceContainerHigh`, `scrim` | Bottom sheets (`AppBottomSheet`) and the dim layer behind them |
-| `settingsIcons[0..4]` | | Glyph colours of the Settings categories (dashboards, locations, appearance, chart, about; logs reuses 1, connections reuses 0, devices reuses 2), drawn on `tonal(colour)` circles; Edit device reuses them for its rows (place: 1, connection and address: 0) |
+| `settingsIcons[0..4]` | | Glyph colours of the Settings categories (dashboards, locations, appearance, chart, about; logs reuses 1, connections reuses 0, devices reuses 2), drawn on `tonal(colour)` circles; Edit device and Add device (`DeviceForm.kt`: `PlaceIconColor`, `ConnectionIconColor`) reuse them for their rows (place: 1; connection, address and dashboard: 0; the device being added: 2) |
 | | `error` | Errors only: setup errors, failed commands, destructive actions |
 
 ## 3. Element rules

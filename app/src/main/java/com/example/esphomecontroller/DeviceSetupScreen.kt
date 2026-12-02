@@ -41,75 +41,11 @@ private val MODE_LABELS = mapOf(
 private val ALL_MODES = listOf("encrypted", "plain", "web", "web_auth")
 private fun isWebMode(mode: String) = mode == "web" || mode == "web_auth"
 
-/** Keys of the picker items that are not areas or locations. */
-private const val SAME_AS_DEVICE = "__same"
-private const val NO_LOCATION = "__none"
-
 private sealed interface SetupStatus {
     data object None : SetupStatus
     data class Busy(val text: String) : SetupStatus
     data class Tested(val result: ProbeResult, val offerSaveAnyway: Boolean = false) : SetupStatus
     data class Message(val text: String, val isError: Boolean) : SetupStatus
-}
-
-/** One choice in a picker list. */
-private data class PickerItem(val key: String, val title: String, val summary: String? = null)
-
-/** A radio row of a picker list or the connection type dialog. */
-@Composable
-private fun RadioRow(selected: Boolean, title: String, summary: String? = null, horizontal: androidx.compose.ui.unit.Dp = 24.dp, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = horizontal, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-}
-
-/** Divider between rows of one card, starting under the row text. */
-@Composable
-private fun RowDivider() = HorizontalDivider(Modifier.padding(start = ListTextInset, end = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-
-/**
- * A bottom sheet with a radio list: [top] choices, the searchable [items], then [bottom] choices. A search field appears
- * once there are [searchFrom] items (0 = never) and, while used, only matching items are listed; [suggested] items are
- * shown first under "Suggested" while nothing is searched. The last row creates a new item, named after the search text.
- */
-@Composable
-private fun PickerSheet(
-    title: String, top: List<PickerItem>, items: List<PickerItem>, bottom: List<PickerItem>, suggested: List<PickerItem>,
-    selected: String, searchFrom: Int, searchHint: String, allHeading: String, newLabel: String,
-    onNew: (String) -> Unit, onPick: (String) -> Unit, onDismiss: () -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    val searchable = searchFrom > 0 && items.size >= searchFrom
-    val searching = searchable && query.isNotBlank()
-    @Composable fun rows(list: List<PickerItem>) = list.forEach { RadioRow(it.key == selected, it.title, it.summary) { onPick(it.key) } }
-    @Composable fun heading(text: String) = PageSectionTitle(text, Modifier.padding(start = 24.dp, top = GroupGap, bottom = 4.dp))
-    AppBottomSheet(onDismiss) {
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
-        if (searchable) OutlinedTextField(
-            query, { query = it }, placeholder = { Text(searchHint) }, singleLine = true,
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        if (searching) {
-            val matches = items.filter { Areas.matchesQuery(it.title, query) }
-            rows(matches)
-            if (matches.isEmpty()) Text("Nothing matches “${query.trim()}”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-        } else {
-            if (suggested.isNotEmpty()) { heading("Suggested"); rows(suggested); heading(allHeading) }
-            rows(top); rows(items); rows(bottom)
-        }
-        HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-        TextButton(onClick = { onNew(if (searching) query.trim() else "") }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(if (searching) "$newLabel “${query.trim()}”" else newLabel)
-        }
-    }
 }
 
 /**
@@ -139,7 +75,6 @@ fun DeviceSetupScreen(
     onRemove: (() -> Unit)?,
 ) {
     BackHandler(onBack = onDismiss)
-    val settings = LocalDeviceSettings.current
     val manual = device.id.startsWith("manual:")
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -157,8 +92,7 @@ fun DeviceSetupScreen(
     var password by remember(device.id) { mutableStateOf("") }
     var locationId by remember(device.id) { mutableStateOf(defaultLocation?.takeIf { id -> locations.any { it.first == id } }) }
     var areaChoice by remember(device.id) { mutableStateOf(device.areaChoice) }
-    var picking by remember { mutableStateOf<String?>(null) } // "location", "area" or "connection"
-    var creating by remember { mutableStateOf<Pair<String, String>?>(null) } // ("location" | "area", initial name)
+    var choosingType by remember { mutableStateOf(false) }
     var status by remember(device.id) { mutableStateOf<SetupStatus>(SetupStatus.None) }
     val busy = status is SetupStatus.Busy
 
@@ -247,25 +181,6 @@ fun DeviceSetupScreen(
         }
     }
 
-    val placeColor = LocalAppColors.current.settingsIcons[1]
-    val connectionColor = LocalAppColors.current.settingsIcons[0]
-    val location = locationId
-    val locationName = locations.firstOrNull { it.first == location }?.second
-
-    /** What "Same as the device" means right now. */
-    val reported = when {
-        espArea == null -> "known once it connects"
-        espArea.isBlank() -> "no area in its ESPHome config"
-        location != null && Areas.matching(areas, location, espArea) == null -> "“${espArea.trim()}”, created when you save"
-        else -> "“${espArea.trim()}”"
-    }
-    val areaSummary = when {
-        location == null -> "Choose a location first"
-        areaChoice == null -> "Same as the device · $reported"
-        areaChoice == AREA_NONE -> "No area"
-        else -> areas.firstOrNull { it.id == areaChoice && it.locationId == location }?.name ?: "Same as the device · $reported"
-    }
-
     ScreenHeader(
         if (isNew) "Set up device" else "Edit device", subtitle = name.ifBlank { discovered?.displayName },
         navigation = HeaderNavigation.close("Cancel", onDismiss),
@@ -281,23 +196,18 @@ fun DeviceSetupScreen(
 
         // Place: a device belongs to the app, in at most one location and one of that location's areas.
         PageSectionTitle("Place", Modifier.padding(top = GroupGap))
-        AppCard {
-            AppListRow("Location", locationName ?: "No location", leading = { CircleIcon(Icons.Default.Place, placeColor) }, onClick = { picking = "location" }, chevron = true)
-            RowDivider()
-            AppListRow("Area", areaSummary, leading = { CircleIcon(Icons.Default.Weekend, placeColor) }, onClick = if (location != null) { { picking = "area" } } else null, chevron = location != null)
-        }
+        PlaceCard(
+            locations, locationId, areaChoice, onChange = { l, a -> locationId = l; areaChoice = a },
+            areas, espArea, createdWhen = "save", onCreateArea, onCreateLocation, suggestedAreas,
+        )
 
         // Connection: type, credentials and a test.
         PageSectionTitle("Connection", Modifier.padding(top = GroupGap))
         AppCard {
             val (modeLabel, modeDescription) = MODE_LABELS[mode] ?: ("Connection type" to "Choose how the app connects")
-            AppListRow(
-                if (mode.isBlank()) "Connection type" else modeLabel, modeDescription,
-                leading = { CircleIcon(if (mode == "encrypted") Icons.Default.Lock else Icons.Default.LockOpen, connectionColor) },
-                onClick = { picking = "connection" }, chevron = true,
-            )
+            ConnectionTypeRow(if (mode.isBlank()) "Connection type" else modeLabel, modeDescription, encrypted = mode == "encrypted") { choosingType = true }
             if (discovered?.encryption == EncryptionAdvert.AVAILABLE && mode == "plain")
-                Text("This device supports encryption but has no key yet. Add api: encryption: key: to its configuration to secure it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = ListTextInset, end = CardPadding, bottom = 12.dp))
+                CardNote("This device supports encryption but has no key yet. Add api: encryption: key: to its configuration to secure it.")
             if (mode == "encrypted") {
                 OutlinedTextField(
                     key, { key = it; if (status !is SetupStatus.Busy) status = SetupStatus.None },
@@ -318,7 +228,7 @@ fun DeviceSetupScreen(
                 RowDivider()
                 AppListRow(
                     "Test connection", "Connects once without saving",
-                    leading = { CircleIcon(Icons.Default.NetworkCheck, connectionColor) },
+                    leading = { CircleIcon(Icons.Default.NetworkCheck, ConnectionIconColor) },
                     onClick = if (!busy && mode.isNotBlank()) { { validate()?.let { status = SetupStatus.Message(it, true) } ?: runProbe(afterSuccess = false, offerSaveAnyway = false) } } else null,
                 ) { if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), strokeWidth = 2.dp) }
             }
@@ -327,20 +237,15 @@ fun DeviceSetupScreen(
 
         // Address: where the device is reached.
         PageSectionTitle("Address", Modifier.padding(top = GroupGap))
-        AppCard {
-            if (!manual) {
-                AppListRow(
-                    "Follow the device's address", "Update it automatically when the device moves",
-                    leading = { CircleIcon(Icons.Default.Sync, connectionColor) }, onClick = { followDiscovery = !followDiscovery },
-                ) { Switch(checked = followDiscovery, onCheckedChange = { followDiscovery = it }, modifier = Modifier.padding(end = 8.dp)) }
-            }
-            Row(Modifier.padding(start = CardPadding, end = CardPadding, top = if (manual) CardPadding else 4.dp, bottom = CardPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(host, { host = it }, label = { Text(if (manual) "Address or hostname" else "Address") }, singleLine = true, enabled = manual || !followDiscovery, modifier = Modifier.weight(1f))
-                OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, enabled = manual || !followDiscovery || isWebMode(mode), modifier = Modifier.width(96.dp))
-            }
+        AddressCard(
+            follow = if (manual) null else followDiscovery, onFollow = { followDiscovery = it },
+            host = host, onHost = { host = it }, port = port, onPort = { port = it },
+            hostLabel = if (manual) "Address or hostname" else "Address",
+            hostEnabled = manual || !followDiscovery, portEnabled = manual || !followDiscovery || isWebMode(mode),
+        ) {
             if (manual && !isWebMode(mode)) {
                 RowDivider()
-                AppListRow("Look up device", "Learn its name and whether it uses encryption", leading = { CircleIcon(Icons.Default.Search, connectionColor) },
+                AppListRow("Look up device", "Learn its name and whether it uses encryption", leading = { CircleIcon(Icons.Default.Search, ConnectionIconColor) },
                     onClick = if (!busy && host.isNotBlank()) ::lookUp else null)
             }
         }
@@ -351,56 +256,13 @@ fun DeviceSetupScreen(
         }
     }
 
-    when (picking) {
-        "location" -> PickerSheet(
-            title = "Location",
-            top = listOf(PickerItem(NO_LOCATION, "No location")), items = locations.map { (id, n) -> PickerItem(id, n) }, bottom = emptyList(),
-            suggested = emptyList(), selected = location ?: NO_LOCATION, searchFrom = settings.searchFrom, searchHint = "Search locations",
-            allHeading = "All locations", newLabel = "New location", onNew = { picking = null; creating = "location" to it },
-            onPick = { k -> val id = k.takeIf { it != NO_LOCATION }; if (id != locationId) { locationId = id; areaChoice = null }; picking = null },
-            onDismiss = { picking = null },
-        )
-        "area" -> if (location != null) {
-            val here = areas.filter { it.locationId == location }.sortedBy { it.name.lowercase() }
-            val suggested = suggestedAreas(location).filter { a -> here.any { it.id == a.id } }
-            PickerSheet(
-                title = "Area in ${locationName ?: "this location"}",
-                top = listOf(PickerItem(SAME_AS_DEVICE, "Same as the device", reported.replaceFirstChar { it.uppercase() })),
-                items = here.map { PickerItem(it.id, it.name) }, bottom = listOf(PickerItem(AREA_NONE, "No area")),
-                suggested = suggested.map { PickerItem(it.id, it.name) },
-                selected = areaChoice ?: SAME_AS_DEVICE, searchFrom = settings.searchFrom, searchHint = "Search areas",
-                allHeading = "All areas", newLabel = "New area", onNew = { picking = null; creating = "area" to it },
-                onPick = { k -> areaChoice = k.takeIf { it != SAME_AS_DEVICE }; picking = null },
-                onDismiss = { picking = null },
-            )
-        }
-        "connection" -> AlertDialog(
-            onDismissRequest = { picking = null },
-            title = { Text("Connection type") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) { // insets: inside an AlertDialog
-                    (primary + ALL_MODES.filterNot { it in primary }).forEach { option ->
-                        val (label, description) = MODE_LABELS.getValue(option)
-                        RadioRow(mode == option, label + if (option == recommendedMode(discovered) && isNew) " (recommended)" else "", description, horizontal = 0.dp) {
-                            chooseMode(option); picking = null
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { picking = null }) { Text("Cancel") } },
-        )
-    }
-    creating?.let { (kind, initialName) ->
-        if (kind == "area" && location != null) RenameDialog("New area", initialName, confirm = "Create", error = { Areas.nameError(areas, location, it) }, onDismiss = { creating = null }) { n ->
-            onCreateArea(location, n)?.let { areaChoice = it.id }; creating = null
-        }
-        if (kind == "location") RenameDialog("New location", initialName, confirm = "Create",
-            error = { n -> "A location with this name already exists".takeIf { locations.any { Areas.normalize(it.second) == Areas.normalize(n) } } },
-            onDismiss = { creating = null }) { n ->
-            onCreateLocation(n)?.let { id -> locationId = id; areaChoice = null }; creating = null
-        }
-    }
+    if (choosingType) ConnectionTypeDialog(
+        (primary + ALL_MODES.filterNot { it in primary }).map { option ->
+            val (label, description) = MODE_LABELS.getValue(option)
+            Triple(option, label + if (option == recommendedMode(discovered) && isNew) " (recommended)" else "", description)
+        },
+        selected = mode, onPick = { chooseMode(it); choosingType = false }, onDismiss = { choosingType = false },
+    )
 }
 
 /** The result of a test, a lookup or a validation message, shown at the end of the Connection card. */
