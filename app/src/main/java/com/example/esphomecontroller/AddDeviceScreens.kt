@@ -271,7 +271,7 @@ fun ConnectDeviceScreen(
     var username by remember(candidate) { mutableStateOf("") }
     var password by remember(candidate) { mutableStateOf("") }
     var state by remember(candidate) { mutableStateOf<ConnectState>(ConnectState.Input) }
-    var infoOpen by remember(candidate) { mutableStateOf(true) }
+    var infoOpen by remember(candidate) { mutableStateOf(false) }
     // The last test: the settings it was made with, its state and, when it passed, what it found. Continue unlocks
     // only after a passed test of exactly the current settings.
     var test by remember(candidate) { mutableStateOf<Triple<String, TestState, ProbeResult.Success?>?>(null) }
@@ -467,14 +467,14 @@ private fun FinishStep(
     // Settings › Devices › Add to the default dashboard says where the choice starts; null = not on any dashboard.
     var dashboardId by remember(candidate) { mutableStateOf(defaultDashboard.takeIf { store.deviceUi.addToDashboard && dashboards.any { it.first == defaultDashboard } }) }
     var choosingDashboard by remember { mutableStateOf(false) }
-    var kindsOpen by remember(candidate) { mutableStateOf(true) }
+    var kindsOpen by remember(candidate) { mutableStateOf(false) }
     val palette = LocalAppColors.current
 
     AppCard {
         OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(CardPadding))
     }
     result?.let { entityKindsList(it.info.kinds) }?.takeIf { it.isNotEmpty() }?.let { kinds ->
-        DeviceInfoCard(kinds, kindsOpen, title = "This device has") { kindsOpen = !kindsOpen }
+        DeviceInfoCard(kinds, kindsOpen, title = "Device controls and sensors information") { kindsOpen = !kindsOpen }
     }
 
     PageSectionTitle("Place", Modifier.padding(top = GroupGap))
