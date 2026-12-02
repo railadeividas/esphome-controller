@@ -7,9 +7,18 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 
 /** What a successful test connection learned about the device. */
-data class ProbeInfo(val name: String, val friendlyName: String, val model: String, val esphomeVersion: String, val entityCount: Int, val webServerPort: Int) {
+data class ProbeInfo(
+    val name: String, val friendlyName: String, val model: String, val esphomeVersion: String, val entityCount: Int, val webServerPort: Int,
+    /** The area set in the device's configuration (`area:`, or the older `suggested_area`); blank when none. */
+    val area: String = "",
+    /** How many entities of each [Platform.id] the device lists, e.g. "light" to 2. */
+    val kinds: Map<String, Int> = emptyMap(),
+) {
     val displayName: String get() = friendlyName.ifBlank { name }
 }
+
+/** How far a probe got, reported as it happens so the setup screen can show real progress. */
+enum class ProbeStage { REACHED, HANDSHAKE_DONE, LISTING }
 
 enum class ProbeFailure { UNREACHABLE, KEY_REJECTED, ENCRYPTION_REQUIRED, ENCRYPTION_NOT_ENABLED, TIMEOUT, OTHER }
 
@@ -43,20 +52,22 @@ fun probeFailure(e: Exception): ProbeResult.Failure {
 /**
  * Connects once with the given settings, reads device info and counts entities, then disconnects.
  * Blocking; call off the main thread. Never changes anything on the device and never falls back
- * to a different security mode. [key] is zeroed afterwards.
+ * to a different security mode. [key] is zeroed afterwards. [onStage] is called on this thread as the probe passes each
+ * [ProbeStage]; [connectTimeoutMs] is the TCP connect timeout (Settings › Connections).
  */
-fun probeNative(host: String, port: Int, key: ByteArray?, timeoutMs: Int = 8000): ProbeResult {
+fun probeNative(host: String, port: Int, key: ByteArray?, timeoutMs: Int = 8000, connectTimeoutMs: Int = 5000, onStage: (ProbeStage) -> Unit = {}): ProbeResult {
     val socket = Socket()
     try {
-        try { socket.connect(InetSocketAddress(host, port), 5000) }
+        try { socket.connect(InetSocketAddress(host, port), connectTimeoutMs) }
         catch (e: IOException) { return ProbeResult.Failure(ProbeFailure.UNREACHABLE, probeMessage(ProbeFailure.UNREACHABLE)) }
+        onStage(ProbeStage.REACHED)
         socket.soTimeout = timeoutMs
         val frames = if (key != null) NoiseFrames(socket.getInputStream(), socket.getOutputStream(), key) else PlaintextConnection(socket.getInputStream(), socket.getOutputStream())
         frames.use { f ->
             f.write(ApiFrame(MessageType.HELLO_REQUEST, Api.HelloRequest.newBuilder().setClientInfo("ESPHome Controller").setApiVersionMajor(1).setApiVersionMinor(19).build().toByteArray()))
             f.write(ApiFrame(MessageType.AUTHENTICATION_REQUEST, Api.AuthenticationRequest.getDefaultInstance().toByteArray()))
             var info: Api.DeviceInfoResponse? = null
-            var entities = 0
+            val kinds = mutableMapOf<String, Int>()
             val deadline = System.nanoTime() + timeoutMs * 1_000_000L
             while (System.nanoTime() < deadline) {
                 val frame = f.read()
@@ -64,18 +75,20 @@ fun probeNative(host: String, port: Int, key: ByteArray?, timeoutMs: Int = 8000)
                     MessageType.HELLO_RESPONSE -> {
                         val hello = Api.HelloResponse.parseFrom(frame.payload)
                         if (hello.apiVersionMajor != 1) return ProbeResult.Failure(ProbeFailure.OTHER, probeMessage(ProbeFailure.OTHER, "unsupported API version ${hello.apiVersionMajor}"))
+                        onStage(ProbeStage.HANDSHAKE_DONE)
                         f.write(ApiFrame(MessageType.DEVICE_INFO_REQUEST, byteArrayOf()))
                         f.write(ApiFrame(MessageType.LIST_ENTITIES_REQUEST, byteArrayOf()))
                     }
-                    MessageType.DEVICE_INFO_RESPONSE -> info = Api.DeviceInfoResponse.parseFrom(frame.payload)
+                    MessageType.DEVICE_INFO_RESPONSE -> { info = Api.DeviceInfoResponse.parseFrom(frame.payload); onStage(ProbeStage.LISTING) }
                     MessageType.PING_REQUEST -> f.write(ApiFrame(MessageType.PING_RESPONSE, byteArrayOf()))
                     MessageType.DISCONNECT_REQUEST -> throw IOException("the device closed the connection")
                     MessageType.LIST_ENTITIES_DONE -> {
                         try { f.write(ApiFrame(MessageType.DISCONNECT_REQUEST, byteArrayOf())) } catch (_: IOException) {}
                         val i = info ?: Api.DeviceInfoResponse.getDefaultInstance()
-                        return ProbeResult.Success(ProbeInfo(i.name, i.friendlyName, i.model, i.esphomeVersion, entities, i.webserverPort), key != null)
+                        val area = (if (i.hasArea()) i.area.name else "").ifBlank { i.suggestedArea }
+                        return ProbeResult.Success(ProbeInfo(i.name, i.friendlyName, i.model, i.esphomeVersion, kinds.values.sum(), i.webserverPort, area, kinds), key != null)
                     }
-                    else -> if (decodeNativeFrame(frame) is NativeEvent.EntityListed) entities++
+                    else -> (decodeNativeFrame(frame) as? NativeEvent.EntityListed)?.let { val id = it.entity.platform.id.substringBefore(':'); kinds[id] = (kinds[id] ?: 0) + 1 }
                 }
             }
             return ProbeResult.Failure(ProbeFailure.TIMEOUT, probeMessage(ProbeFailure.TIMEOUT))

@@ -12,11 +12,11 @@ import java.util.concurrent.TimeUnit
 
 class ProbeTest {
     /** Runs [device] against one accepted connection and probes it. */
-    private fun probeAgainst(key: ByteArray?, device: (InputStream, OutputStream) -> Unit): ProbeResult {
+    private fun probeAgainst(key: ByteArray?, stages: MutableList<ProbeStage> = mutableListOf(), device: (InputStream, OutputStream) -> Unit): ProbeResult {
         val listener = ServerSocket(0)
         val pool = Executors.newSingleThreadExecutor()
         val server = pool.submit { listener.accept().use { peer -> peer.soTimeout = 5000; try { device(peer.getInputStream(), peer.getOutputStream()) } catch (_: Exception) {} } }
-        try { return probeNative("127.0.0.1", listener.localPort, key, timeoutMs = 4000) }
+        try { return probeNative("127.0.0.1", listener.localPort, key, timeoutMs = 4000, onStage = { stages += it }) }
         finally { server.get(10, TimeUnit.SECONDS); listener.close(); pool.shutdownNow() }
     }
 
@@ -29,7 +29,7 @@ class ProbeTest {
             val frame = read()
             when (frame.type) {
                 MessageType.HELLO_REQUEST -> write(ApiFrame(2, Api.HelloResponse.newBuilder().setApiVersionMajor(1).setApiVersionMinor(12).build().toByteArray()))
-                MessageType.DEVICE_INFO_REQUEST -> write(ApiFrame(10, Api.DeviceInfoResponse.newBuilder().setName("lamp").setFriendlyName("Lamp").setModel("esp32dev").setEsphomeVersion("2026.11.0").build().toByteArray()))
+                MessageType.DEVICE_INFO_REQUEST -> write(ApiFrame(10, Api.DeviceInfoResponse.newBuilder().setName("lamp").setFriendlyName("Lamp").setModel("esp32dev").setEsphomeVersion("2026.11.0").setSuggestedArea("Kitchen").build().toByteArray()))
                 MessageType.LIST_ENTITIES_REQUEST -> {
                     write(ApiFrame(17, Api.ListEntitiesSwitchResponse.newBuilder().setKey(1).setName("Relay").build().toByteArray()))
                     write(ApiFrame(19, byteArrayOf()))
@@ -40,9 +40,12 @@ class ProbeTest {
     }
 
     @Test fun plaintextDeviceReportsInfoAndEntityCount() {
-        val result = probeAgainst(null) { input, output -> serveDevice({ PlaintextFrames.read(input) }, { PlaintextFrames.write(output, it) }) }
+        val stages = mutableListOf<ProbeStage>()
+        val result = probeAgainst(null, stages) { input, output -> serveDevice({ PlaintextFrames.read(input) }, { PlaintextFrames.write(output, it) }) }
         val success = result as ProbeResult.Success
         assertFalse(success.encrypted); assertEquals("Lamp", success.info.displayName); assertEquals(1, success.info.entityCount); assertEquals("esp32dev", success.info.model)
+        assertEquals(mapOf("switch" to 1), success.info.kinds); assertEquals("Kitchen", success.info.area)
+        assertEquals(listOf(ProbeStage.REACHED, ProbeStage.HANDSHAKE_DONE, ProbeStage.LISTING), stages)
     }
 
     @Test fun encryptedDeviceWithCorrectKey() {

@@ -15,10 +15,11 @@ import org.junit.Test
 
 class DeviceSettingsTest {
     @Test fun roundTripsAndFallsBackToDefaults() {
-        val s = DeviceSettings(showConfig = false, showDiagnostic = false, showHidden = true, buttonConfirm = ButtonConfirm.ALWAYS, lockConfirm = LockConfirm.ALL, errorDuration = ErrorDuration.SHORT)
+        val s = DeviceSettings(showConfig = false, showDiagnostic = false, showHidden = true, buttonConfirm = ButtonConfirm.ALWAYS, lockConfirm = LockConfirm.ALL, errorDuration = ErrorDuration.SHORT,
+            showAddedInSearch = true, addToDashboard = false, afterAdding = AfterAdding.DEVICE)
         assertEquals(s, DeviceSettings.decode(DeviceSettings.encode(s)))
         assertEquals(DeviceSettings(), DeviceSettings.decode(null))
-        assertEquals(DeviceSettings(), DeviceSettings.decode("""{"button":"BOGUS","lock":7}"""))
+        assertEquals(DeviceSettings(), DeviceSettings.decode("""{"button":"BOGUS","lock":7,"afterAdding":"NOWHERE"}"""))
     }
 
     @Test fun buttonConfirmation() {

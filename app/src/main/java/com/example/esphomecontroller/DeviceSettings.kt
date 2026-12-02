@@ -24,6 +24,12 @@ enum class ErrorDuration(val label: String) {
     SHORT("About 4 seconds"),
 }
 
+/** Where the app goes after a device is added. */
+enum class AfterAdding(val label: String) {
+    STAY("Stay on Add device"),
+    DEVICE("Open the device page"),
+}
+
 /**
  * Device and control behaviour (Settings › Devices), saved as JSON in the `deviceUi` preference.
  * [showHidden] shows entities the firmware marks `disabled_by_default`, everywhere in the app (they are still
@@ -36,6 +42,11 @@ data class DeviceSettings(
     val buttonConfirm: ButtonConfirm = ButtonConfirm.NON_PRIMARY,
     val lockConfirm: LockConfirm = LockConfirm.UNLOCK_OPEN,
     val errorDuration: ErrorDuration = ErrorDuration.STAY,
+    /** Add device also lists found devices that are already in the app (they open their device page). */
+    val showAddedInSearch: Boolean = false,
+    /** The "Add to dashboard" switch when adding a device starts on. */
+    val addToDashboard: Boolean = true,
+    val afterAdding: AfterAdding = AfterAdding.STAY,
 ) {
     /** Whether pressing a button of [category] asks first. */
     fun confirmPress(category: com.example.esphomecontroller.api.EntityCategory) = when (buttonConfirm) {
@@ -55,6 +66,7 @@ data class DeviceSettings(
         fun encode(s: DeviceSettings): String = JSONObject()
             .put("config", s.showConfig).put("diagnostic", s.showDiagnostic).put("hidden", s.showHidden)
             .put("button", s.buttonConfirm.name).put("lock", s.lockConfirm.name).put("errors", s.errorDuration.name)
+            .put("showAdded", s.showAddedInSearch).put("addToDashboard", s.addToDashboard).put("afterAdding", s.afterAdding.name)
             .toString()
 
         fun decode(text: String?): DeviceSettings {
@@ -67,6 +79,9 @@ data class DeviceSettings(
                 buttonConfirm = ButtonConfirm.entries.firstOrNull { it.name == o.optString("button") } ?: d.buttonConfirm,
                 lockConfirm = LockConfirm.entries.firstOrNull { it.name == o.optString("lock") } ?: d.lockConfirm,
                 errorDuration = ErrorDuration.entries.firstOrNull { it.name == o.optString("errors") } ?: d.errorDuration,
+                showAddedInSearch = o.optBoolean("showAdded", d.showAddedInSearch),
+                addToDashboard = o.optBoolean("addToDashboard", d.addToDashboard),
+                afterAdding = AfterAdding.entries.firstOrNull { it.name == o.optString("afterAdding") } ?: d.afterAdding,
             )
         }
     }

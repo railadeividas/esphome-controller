@@ -27,7 +27,7 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 | `primary`, `onPrimary` | same | **The one accent**: sliders, switches on, selected radio/checkbox, text buttons, links (the location row), headings (`PageSectionTitle`), the chart line and the sensor value in the controls sheet |
 | `primaryContainer`, `onPrimaryContainer` | same, plus `secondaryContainer` | Selected navigation pill, device avatar circle, selected chips, tonal containers |
 | `warm`, `glow` | `tertiary`, `tertiaryContainer` | Icon of an entity that is on, and the soft circle behind it on tiles; on segments of the binary timeline |
-| `online` | | "Connected", the online dot |
+| `online` | | "Connected", the online dot, completed-step ticks in progress lists (`ProgressSteps`) and the "connected" tick when adding a device |
 | `powerOff`, `powerOffIcon` | `surfaceContainerHighest` | Idle grey: offline dot on device avatars, inactive tracks |
 | `navBackground`, `navLabel`, `navIcon` | | Bottom bar and navigation rail |
 | `sheet`, `scrim` | `surfaceContainerHigh`, `scrim` | Bottom sheets (`AppBottomSheet`) and the dim layer behind them |

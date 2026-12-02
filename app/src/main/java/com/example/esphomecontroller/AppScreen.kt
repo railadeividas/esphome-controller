@@ -6,7 +6,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -28,8 +27,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
-private enum class Page { DASHBOARD, DEVICES, DISCOVER, SETTINGS }
+private enum class Page { DASHBOARD, DEVICES, SETTINGS }
 
 /** Width of the navigation rail on wide windows. */
 private val RailWidth = 76.dp
@@ -64,9 +64,10 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     var selectedDevice by remember(location.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LocationStore.Device?>(null) }
     var isNew by remember { mutableStateOf(false) }
-    var provisioning by remember { mutableStateOf(false) }
+    /** The add-device flow, opened with + on Devices. */
+    var adding by remember { mutableStateOf<AddStep?>(null) }
     var removeId by remember { mutableStateOf<String?>(null) }
-    BackHandler(enabled = page == Page.DEVICES && selectedDevice != null) { selectedDevice = null }
+    BackHandler(enabled = page == Page.DEVICES && selectedDevice != null && adding == null) { selectedDevice = null }
     var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page == Page.SETTINGS && settingsPage != null && editing == null) { settingsPage = null }
 
@@ -98,6 +99,24 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
 
     // Command failures appear once each as a snackbar with Retry.
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    /** Saves a device from the add flow, optionally as a new section on the default dashboard, then follows Settings › Devices › After adding. */
+    fun added(device: LocationStore.Device, toDashboard: Boolean) {
+        store.putDevice(device)
+        manager.sync(store.devices, active); manager.reconnect(device.id)
+        // The section is filled with the device's main controls once they are known (DashboardStore.fillPending).
+        if (toDashboard) dashboards.addSection(dashboards.defaultId, Section(type = SectionType.TILES, title = device.name, pendingDeviceId = device.id))
+        if (store.deviceUi.afterAdding == AfterAdding.DEVICE) { adding = null; selectedDevice = device.id; return }
+        adding = AddStep.List
+        scope.launch {
+            if (snackbar.showSnackbar("${device.name} added", actionLabel = "Open", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                adding = null; selectedDevice = device.id; page = Page.DEVICES
+            }
+        }
+    }
+    /** A found device that is already in the app opens its page instead of being added twice. */
+    fun pick(candidate: AddCandidate) { if (store.contains(candidate.id)) { adding = null; selectedDevice = candidate.id } else adding = AddStep.Connect(candidate) }
     val reported = remember { mutableSetOf<Long>() }
     // A dashboard can show errors under its sections instead of as snackbars.
     val inlineErrors by rememberUpdatedState(page == Page.DASHBOARD && editing == null && !dashboards.selected.settings.snackbarErrors)
@@ -129,15 +148,16 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
             // - the bottom bar pads itself for the system navigation bar and hides while typing.
             val wide = maxWidth >= 600.dp
             val imeVisible = WindowInsets.isImeVisible
-            val navigating = editing == null && !provisioning
+            // Forms of the add flow take the whole screen, like Edit device; its device list keeps the navigation.
+            val navigating = editing == null && (adding == null || adding == AddStep.List)
             val showBar = !wide && navigating && !imeVisible
             val showRail = wide && navigating
             val navBelowKeyboard = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
             val direction = LocalLayoutDirection.current
             val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
             val sideInsets = PageSideInsets(start = if (showRail) 0.dp else sides.calculateStartPadding(direction), end = sides.calculateEndPadding(direction))
-            val destinations = listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.DISCOVER, "Discover", Icons.AutoMirrored.Filled.List), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings))
-            fun open(target: Page) { if (target == Page.DEVICES) selectedDevice = null; if (target == Page.SETTINGS) settingsPage = null; page = target }
+            val destinations = listOf(Triple(Page.DASHBOARD, "Dashboard", Icons.Default.Home), Triple(Page.DEVICES, "Devices", Icons.Default.Devices), Triple(Page.SETTINGS, "Settings", Icons.Default.Settings))
+            fun open(target: Page) { adding = null; if (target == Page.DEVICES) selectedDevice = null; if (target == Page.SETTINGS) settingsPage = null; page = target }
             Row(Modifier.fillMaxSize()) {
               // Navigation rail: page background, reaching the screen edge; items inside the start inset, spread over the full
               // height between the status bar and the bottom inset (gesture handle or keyboard).
@@ -162,7 +182,16 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
               CompositionLocalProvider(LocalPageBottomInset provides if (showBar) 0.dp else navBelowKeyboard, LocalPageSideInsets provides sideInsets) {
                 Column(Modifier.weight(1f).pageBottomFade().padding(start = sideInsets.start + 16.dp, end = sideInsets.end + 16.dp), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     val setup = editing
-                    if (provisioning) ProvisionScreen(onDismiss = { provisioning = false }, onFinished = { provisioning = false; page = Page.DISCOVER; scan.start() })
+                    val add = adding
+                    if (setup == null && add != null) when (add) {
+                        AddStep.List -> AddDeviceScreen(store, discovered, scan, onBack = { adding = null }, onPick = ::pick,
+                            onManual = { adding = AddStep.Manual }, onProvision = { adding = AddStep.Provision }, onOpenDevice = { adding = null; selectedDevice = it })
+                        is AddStep.Connect -> ConnectDeviceScreen(add.candidate, store, dashboards.dashboards.firstOrNull { it.id == dashboards.defaultId }?.name ?: "Dashboard",
+                            manager.secrets, onBack = { adding = AddStep.List }, onAdd = ::added)
+                        AddStep.Manual -> ManualAddressScreen(store, onBack = { adding = AddStep.List }, onFound = { adding = AddStep.Connect(it) })
+                        AddStep.Provision -> ProvisionScreen(discovered, scan, onBack = { adding = AddStep.List },
+                            onFound = { pick(AddCandidate.from(it)) }, onQrDone = { adding = AddStep.List; scan.start() })
+                    }
                     else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
                         // A different interface yields different entity identities; drop the old cached ones.
                         if (setup.mode != updated.mode && !(setup.mode == null && updated.mode == "encrypted")) manager.forget(setup.id)
@@ -172,10 +201,9 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                     }, onRemove = if (isNew) null else { { editing = null; removeId = setup.id } })
                     else when (page) {
                         Page.DASHBOARD -> DashboardScreen(store, dashboards, manager, onManageDashboards = { settingsPage = SettingsPage.DASHBOARDS; page = Page.SETTINGS }, onOpenDevice = { selectedDevice = it; page = Page.DEVICES })
-                        Page.DISCOVER -> DiscoverScreen(store, discovered, scan, onSetup = { edit(it, true) }, onProvision = { provisioning = true })
                         Page.DEVICES -> {
                             val device = store.devices.firstOrNull { it.id == selectedDevice }
-                            if (device == null) DeviceListScreen(store, manager, onOpen = { selectedDevice = it })
+                            if (device == null) DeviceListScreen(store, manager, onOpen = { selectedDevice = it }, onAdd = { adding = AddStep.List })
                             else DeviceDetailScreen(store, manager, device, onBack = { selectedDevice = null }, onEdit = { edit(device, false) })
                         }
                         Page.SETTINGS -> SettingsScreen(store, dashboards, manager, settingsPage, onOpen = { settingsPage = it })

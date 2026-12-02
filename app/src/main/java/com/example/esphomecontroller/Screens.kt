@@ -71,47 +71,6 @@ private fun securityLabel(device: LocationStore.Device): String = when (device.m
     "plain" -> "Unencrypted"; "encrypted" -> "Encrypted"; "web" -> "HTTP, no login"; "web_auth" -> "HTTP with login"; else -> "Not configured"
 }
 
-@Composable
-fun DiscoverScreen(store: LocationStore, discovered: Map<String, DiscoveredDevice>, scan: ScanControls, onSetup: (LocationStore.Device) -> Unit, onProvision: () -> Unit) {
-    val location = store.location
-    val available = discovered.values.filterNot { d -> store.contains(d.serviceName) }.sortedBy { it.displayName.lowercase() }
-    ScreenHeader("Discover", subtitle = "Devices on this network") {
-        if (scan.scanning) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            TextButton(onClick = scan.stop) { Text("Stop") }
-        } else IconButton(onClick = scan.start) { Icon(Icons.Default.Refresh, contentDescription = "Search for devices") }
-    }
-    // The spinner and the list show progress and results; only explain failures.
-    if (!scan.scanning) scan.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
-        if (available.isEmpty() && !scan.scanning && !scan.finished) item {
-            Text("Tap Refresh to search for devices on this network.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (available.isEmpty() && !scan.scanning && scan.finished) item {
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("No new devices found", style = MaterialTheme.typography.titleSmall)
-                    Text("• The phone must be on the same Wi-Fi network as the device.", style = MaterialTheme.typography.bodySmall)
-                    Text("• Discovery (mDNS) does not cross VLANs or subnets unless the network repeats it.", style = MaterialTheme.typography.bodySmall)
-                    Text("• The device needs the api: component; devices already added to the app are hidden.", style = MaterialTheme.typography.bodySmall)
-                    Text("You can still add a device by its address.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        items(available, key = { it.serviceName }) { d ->
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
-                AppListRow(
-                    d.displayName, listOf(d.summary, encryptionText(d.encryption)).filter { it.isNotBlank() }.joinToString(" · "),
-                    leading = { CircleIcon(Icons.Default.Memory, MaterialTheme.colorScheme.primary) },
-                    onClick = { onSetup(LocationStore.Device(d.serviceName, d.displayName, d.address)) }, chevron = true,
-                ) { EncryptionIcon(d.encryption) }
-            }
-        }
-        item { OutlinedButton(onClick = onProvision) { Text("Set up a new device on Wi-Fi") } }
-        item { OutlinedButton(onClick = { onSetup(LocationStore.Device("manual:${UUID.randomUUID()}", "", "")) }) { Text("Add a device by address") } }
-    }
-}
-
 /** A device's icon: a bulb when it has lights, otherwise a generic board. */
 fun deviceIcon(entities: List<Entity>): ImageVector = if (entities.any { it.platform is Platform.Light }) Icons.Default.Lightbulb else Icons.Default.Memory
 
@@ -133,10 +92,10 @@ fun DeviceAvatar(icon: ImageVector, connected: Boolean, size: Dp = ListIconSize,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (String) -> Unit) {
-    val location = store.location
-    ScreenHeader("Devices", subtitle = deviceCount(store.devices.size))
-    if (store.devices.isEmpty()) Text("No devices yet. Add one from Discover.")
+fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    ScreenHeader("Devices", subtitle = deviceCount(store.devices.size)) {
+        IconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add device") }
+    }
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     // Always available: retries every offline device with a fresh round of tries and scans for new devices and moved addresses.
@@ -145,6 +104,11 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, onOpen: (
         scope.launch { delay(1200); refreshing = false }
     }) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
+        if (store.devices.isEmpty()) item {
+            MessageCard(Icons.Default.Memory, "No devices yet", "Add the ESPHome devices on your network, or set up a new one.") {
+                Button(onClick = onAdd) { Text("Add device") }
+            }
+        }
         items(store.devices, key = { it.id }) { d ->
             val session = manager.sessions[d.id]
             val setupError = manager.setupErrors[d.id]

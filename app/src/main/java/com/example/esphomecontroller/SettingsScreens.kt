@@ -329,6 +329,16 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 SettingsRow(Icons.Default.Lock, DevicesColor, "Ask before lock actions", d.lockConfirm.label + if (d.lockConfirm != LockConfirm.CODE_ONLY) " · a required code is always asked for" else "", onClick = { choosing = "lock" }, chevron = true)
             }
         }
+        item { PageSectionTitle("Adding devices", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                DeviceToggle(Icons.Default.Devices, "Show devices already in the app", "List them under the found devices in Add device", d.showAddedInSearch) { set(d.copy(showAddedInSearch = it)) }
+                SettingsDivider()
+                DeviceToggle(Icons.Default.Dashboard, "Add to the default dashboard", "Where the switch starts when you add a device", d.addToDashboard) { set(d.copy(addToDashboard = it)) }
+                SettingsDivider()
+                SettingsRow(Icons.Default.Done, DevicesColor, "After adding a device", d.afterAdding.label, onClick = { choosing = "after" }, chevron = true)
+            }
+        }
         item { PageSectionTitle("Errors", Modifier.padding(top = GroupGap)) }
         item {
             SettingsGroup {
@@ -342,6 +352,7 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
     when (choosing) {
         "button" -> ChoiceDialog("Ask before pressing", ButtonConfirm.entries.map { it to it.label }, d.buttonConfirm, { choosing = null }) { set(d.copy(buttonConfirm = it)) }
         "lock" -> ChoiceDialog("Ask before lock actions", LockConfirm.entries.map { it to it.label }, d.lockConfirm, { choosing = null }) { set(d.copy(lockConfirm = it)) }
+        "after" -> ChoiceDialog("After adding a device", AfterAdding.entries.map { it to it.label }, d.afterAdding, { choosing = null }) { set(d.copy(afterAdding = it)) }
         "errors" -> ChoiceDialog("Failed command message", ErrorDuration.entries.map { it to it.label }, d.errorDuration, { choosing = null }) { set(d.copy(errorDuration = it)) }
     }
 }
@@ -387,7 +398,7 @@ private fun ConnectionsSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 SettingsDivider()
                 SettingSlider(Icons.Default.Radar, "Background scan", "${c.backgroundScanS} s, silent, when the app opens or a device cannot be reached", c.backgroundScanS, ConnectionSettings.MIN_SCAN_S..ConnectionSettings.MAX_SCAN_S, step = 5) { set(c.copy(backgroundScanS = it)) }
                 SettingsDivider()
-                SettingSlider(Icons.Default.TravelExplore, "Scan in Discover", "${c.manualScanS} s after Refresh", c.manualScanS, ConnectionSettings.MIN_SCAN_S..ConnectionSettings.MAX_SCAN_S, step = 5) { set(c.copy(manualScanS = it)) }
+                SettingSlider(Icons.Default.TravelExplore, "Search in Add device", "${c.manualScanS} s after Search", c.manualScanS, ConnectionSettings.MIN_SCAN_S..ConnectionSettings.MAX_SCAN_S, step = 5) { set(c.copy(manualScanS = it)) }
             }
         }
         if (c != ConnectionSettings()) item {

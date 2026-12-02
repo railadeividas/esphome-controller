@@ -36,6 +36,14 @@ val ListIconSize = 38.dp
 /** Where row text starts: the row's start padding, its icon and the gap after it. Inset dividers start here. */
 val ListTextInset = 16.dp + ListIconSize + 16.dp
 
+/** Padding of content inside a card that is not a list row (messages, notes, warnings). */
+val CardPadding = 16.dp
+
+/** A full-width card in the app's style ([AppCardShape], flat, 1 dp border). */
+@Composable
+fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    androidx.compose.material3.Card(modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder(), content = content)
+
 /** A tonal icon for the start of an [AppListRow]: the glyph in [color] on a soft circle of the same colour. */
 @Composable
 fun CircleIcon(icon: ImageVector, color: Color) =

@@ -550,7 +550,7 @@ function pProv() {
   }
   h += `<div class="sec gap">Other ways</div><div class="card">
       <div class="row" data-a="toast:Opens the QR scanner, then Android sends this phone's Wi-Fi to the device"><div class="av">${ic('qr')}</div><div class="tx"><b>Scan its QR code</b><small>Wi-Fi Easy Connect code on the device's screen or box</small></div><span class="chev">${ic('chev')}</span></div>
-      <div class="row" data-a="toast:Opens the ESPHome docs: flash with ESPHome Web or the dashboard first"><div class="av muted">${ic('info')}</div><div class="tx"><b>Not listed?</b><small>Bluetooth needs <code>esp32_improv</code>, the QR code needs <code>wifi: dpp:</code> in its configuration</small></div><span class="chev">${ic('chev')}</span></div>
+      <div class="row" data-a="toast:Opens the ESPHome docs: flash with ESPHome Web or the dashboard first"><div class="av muted">${ic('info')}</div><div class="tx"><b>Not listed?</b><small>Bluetooth needs <code>improv_ble</code> (formerly <code>esp32_improv</code>), the QR code needs <code>wifi: dpp:</code> in its configuration</small></div><span class="chev">${ic('chev')}</span></div>
     </div></div>`;
   return h;
 }
