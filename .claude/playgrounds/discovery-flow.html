@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discovery Flow</title>
+<style>
+  :root { --bg0:#0f0f13; --panel:#17171d; --line:#2a2a33; --text:#e6e3ee; --muted:#9a96a8; --accent:#ffb547; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg0); color:var(--text); font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .app { display:grid; grid-template-columns:320px 1fr; min-height:100vh; }
+  .controls { background:var(--panel); border-right:1px solid var(--line); padding:16px; overflow:auto; max-height:100vh; position:sticky; top:0; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }
+  .group { border-top:1px solid var(--line); padding:12px 0; }
+  .group h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
+  .lbl { font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  .seg { display:flex; flex-wrap:wrap; gap:5px; }
+  .seg button, .presets button, .tool { background:#22222b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 8px; font:inherit; font-size:12px; cursor:pointer; }
+  .seg button.on { background:#3d2c10; border-color:var(--accent); color:#fff; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button:hover, .tool:hover { border-color:var(--accent); }
+  .main { display:flex; flex-direction:column; min-width:0; }
+  .stage { display:flex; gap:40px; justify-content:center; align-items:flex-start; padding:24px 24px 8px; flex-wrap:wrap; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .col .cap { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  .flow { display:flex; flex-wrap:wrap; gap:5px; max-width:380px; justify-content:center; }
+  .flow button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .flow button.on { color:#fff; border-color:var(--accent); background:#3d2c10; }
+  .info { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:8px 24px 16px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .box h3 { margin:0 0 8px; font-size:13px; }
+  .box ul { margin:0; padding-left:18px; color:#d8d4e6; font-size:12.5px; }
+  .box li { margin:3px 0; }
+  textarea { width:100%; min-height:70px; background:#101016; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:12.5px/1.4 system-ui; resize:vertical; }
+  .prompt { border-top:1px solid var(--line); background:var(--panel); padding:14px 24px; }
+  .prompt pre { white-space:pre-wrap; font:12.5px/1.5 ui-monospace,Menlo,monospace; margin:0 0 10px; color:#d8d4e6; max-height:300px; overflow:auto; }
+  .copy { background:var(--accent); color:#2b1a00; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  .hint { font-size:12px; color:var(--muted); }
+  @media (max-width:900px){ .app{grid-template-columns:1fr;} .controls{position:static;max-height:none;} .info{grid-template-columns:1fr;} }
+
+  /* ---------- phone (app tokens: Graphite & Amber) ---------- */
+  .ph { --bg:#0f1012; --top:#0f1012; --topLine:#1f2125; --card:#191a1d; --cardLine:#25272b; --on:#eeece8; --onv:#a4a19b; --pri:#ffb547; --onPri:#2b1a00;
+        --pcon:#3d2c10; --onPcon:#ffdca6; --div:#25272b; --navBg:#151619; --sheet:#1c1d21; --ok:#5fd3a0; --err:#ffb4ab; --field:#5f5e5a; --scrim:rgba(0,0,0,.62); --chip:#24262a; }
+  .ph.light { --bg:#f6f5f2; --top:#f6f5f2; --topLine:#e6e3dc; --card:#ffffff; --cardLine:#ebe8e1; --on:#1c1b19; --onv:#62605b; --pri:#a85f00; --onPri:#ffffff;
+        --pcon:#ffe1b3; --onPcon:#3a2400; --div:#eeebe5; --navBg:#ffffff; --sheet:#ffffff; --ok:#1f8a5b; --err:#ba1a1a; --field:#a9a59c; --scrim:rgba(28,27,25,.38); --chip:#f0eee9; }
+  .ph { width:360px; height:760px; background:var(--bg); color:var(--on); border-radius:28px; overflow:hidden; position:relative; display:flex; flex-direction:column;
+        font-family:Roboto,"Segoe UI",system-ui,sans-serif; box-shadow:0 0 0 7px #2b2b33, 0 20px 60px rgba(0,0,0,.6); }
+  .ph svg { width:24px; height:24px; fill:currentColor; flex:none; }
+  .ph .sb { height:26px; background:var(--top); display:flex; align-items:center; justify-content:space-between; padding:0 18px; font-size:12px; color:var(--on); flex:none; }
+  .ph .hd { height:64px; background:var(--top); border-bottom:1px solid var(--topLine); display:flex; align-items:center; gap:4px; padding:0 6px 0 16px; flex:none; }
+  .ph .hd.nav { padding-left:4px; }
+  .ph .hd .t { flex:1; min-width:0; }
+  .ph .hd .t b { display:block; font-size:20px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .hd .t small { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--onv); white-space:nowrap; overflow:hidden; }
+  .ph .ib { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--on); cursor:pointer; flex:none; }
+  .ph .ib:hover { background:var(--chip); }
+  .ph .tb { color:var(--pri); font-weight:500; font-size:14px; padding:10px 12px; border-radius:20px; cursor:pointer; white-space:nowrap; }
+  .ph .tb:hover { background:var(--chip); }
+  .ph .body { flex:1; overflow:auto; padding:12px 16px 28px; display:flex; flex-direction:column; gap:12px; position:relative; scrollbar-width:thin; }
+  .ph .navbar { height:64px; background:var(--navBg); border-top:1px solid var(--topLine); display:flex; flex:none; }
+  .ph .navbar div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; color:var(--onv); cursor:pointer; }
+  .ph .navbar div span.pill { width:56px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; color:var(--on); }
+  .ph .navbar div.on span.pill { background:var(--pcon); color:var(--onPcon); }
+  .ph .navbar div.on { color:var(--on); font-weight:600; }
+  .ph .sec { color:var(--pri); font-size:14px; font-weight:500; display:flex; align-items:center; gap:8px; }
+  .ph .sec .n { color:var(--onv); font-weight:400; }
+  .ph .sec.gap { margin-top:8px; }
+  .ph .card { background:var(--card); border:1px solid var(--cardLine); border-radius:16px; overflow:hidden; }
+  .ph .row { display:flex; align-items:center; gap:14px; min-height:64px; padding:10px 12px 10px 14px; cursor:pointer; }
+  .ph .row:hover { background:color-mix(in srgb, var(--on) 5%, transparent); }
+  .ph .row + .row { border-top:1px solid var(--div); }
+  .ph .row .tx { flex:1; min-width:0; }
+  .ph .row .tx b { display:block; font-size:16px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .row .tx small { display:block; font-size:12.5px; color:var(--onv); line-height:1.35; }
+  .ph .row .tx small.clip { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .row .chev { color:var(--onv); }
+  .ph .av { width:38px; height:38px; border-radius:50%; background:var(--pcon); color:var(--onPcon); display:flex; align-items:center; justify-content:center; flex:none; position:relative; }
+  .ph .av svg { width:22px; height:22px; }
+  .ph .av.big { width:48px; height:48px; } .ph .av.big svg { width:28px; height:28px; }
+  .ph .av.muted { background:var(--chip); color:var(--onv); }
+  .ph .lk { color:var(--pri); } .ph .lk.open { color:var(--onv); }
+  .ph .lk svg { width:18px; height:18px; }
+  .ph p { margin:0; font-size:14px; line-height:1.45; }
+  .ph .muted { color:var(--onv); }
+  .ph .small { font-size:12.5px; }
+  .ph .errt { color:var(--err); }
+  .ph .btn { background:var(--pri); color:var(--onPri); border-radius:22px; height:44px; display:flex; align-items:center; justify-content:center; font-weight:500; font-size:14px; cursor:pointer; gap:8px; }
+  .ph .btn.dis { opacity:.38; }
+  .ph .obtn { border:1px solid var(--field); color:var(--pri); border-radius:22px; height:40px; display:inline-flex; align-items:center; justify-content:center; padding:0 18px; font-weight:500; font-size:14px; cursor:pointer; align-self:flex-start; }
+  .ph .obtn.full { align-self:stretch; }
+  .ph .link { color:var(--pri); font-weight:500; font-size:14px; cursor:pointer; align-self:flex-start; padding:4px 0; }
+  .ph .field { border:1px solid var(--field); border-radius:6px; padding:0 8px 0 14px; height:56px; display:flex; align-items:center; gap:6px; position:relative; }
+  .ph .field.err { border-color:var(--err); border-width:2px; }
+  .ph .field.focus { border-color:var(--pri); border-width:2px; }
+  .ph .field label { position:absolute; top:-9px; left:10px; background:var(--fbg,var(--bg)); padding:0 4px; font-size:12px; color:var(--onv); }
+  .ph .field.err label { color:var(--err); }
+  .ph .field input { flex:1; min-width:0; background:transparent; border:0; outline:0; color:var(--on); font:16px Roboto,system-ui; }
+  .ph .field .ph-ic { color:var(--onv); cursor:pointer; padding:8px; display:flex; }
+  .ph .help { font-size:12px; color:var(--onv); margin:-8px 0 0 14px; }
+  .ph .help.err { color:var(--err); }
+  .ph .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .ph .chip { border:1px solid var(--field); border-radius:8px; height:32px; padding:0 12px; display:flex; align-items:center; gap:6px; font-size:13.5px; cursor:pointer; color:var(--on); }
+  .ph .chip.on { background:var(--pcon); color:var(--onPcon); border-color:transparent; }
+  .ph .chip svg { width:16px; height:16px; }
+  .ph .tag { font-size:11.5px; background:var(--chip); color:var(--onv); border-radius:6px; padding:2px 7px; }
+  .ph .note { display:flex; gap:10px; padding:12px; border-radius:12px; background:var(--chip); font-size:13px; line-height:1.4; }
+  .ph .note svg { width:20px; height:20px; color:var(--onv); }
+  .ph .note.warn svg { color:var(--err); }
+  .ph .switch { width:52px; height:32px; border-radius:16px; background:var(--chip); border:2px solid var(--field); position:relative; flex:none; cursor:pointer; }
+  .ph .switch::after { content:""; position:absolute; width:16px; height:16px; border-radius:50%; background:var(--field); top:6px; left:6px; transition:.15s; }
+  .ph .switch.on { background:var(--pri); border-color:var(--pri); }
+  .ph .switch.on::after { background:var(--onPri); width:24px; height:24px; top:2px; left:22px; }
+  .ph .radio { width:20px; height:20px; border-radius:50%; border:2px solid var(--onv); flex:none; position:relative; }
+  .ph .radio.on { border-color:var(--pri); } .ph .radio.on::after { content:""; position:absolute; inset:3px; border-radius:50%; background:var(--pri); }
+  .ph .check { width:18px; height:18px; border-radius:3px; border:2px solid var(--onv); flex:none; display:flex; align-items:center; justify-content:center; }
+  .ph .check.on { background:var(--pri); border-color:var(--pri); color:var(--onPri); } .ph .check svg { width:14px; height:14px; }
+  .ph .spin { width:18px; height:18px; border:2px solid var(--pcon); border-top-color:var(--pri); border-radius:50%; animation:sp 0.8s linear infinite; flex:none; }
+  .ph .dot { width:8px; height:8px; border-radius:50%; background:var(--pri); animation:pulse 1.4s ease-in-out infinite; flex:none; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  @keyframes pulse { 0%,100% { opacity:.25; transform:scale(.8);} 50% { opacity:1; transform:scale(1.1);} }
+  .ph .skel { height:64px; border-radius:16px; border:1px dashed var(--cardLine); display:flex; align-items:center; gap:12px; padding:0 14px; color:var(--onv); font-size:13px; }
+  .ph .fadein { animation:fi .35s ease-out; }
+  @keyframes fi { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none;} }
+  .ph .steps { display:flex; flex-direction:column; gap:14px; padding:4px 2px; }
+  .ph .step { display:flex; gap:12px; align-items:center; font-size:14.5px; }
+  .ph .step .ic { width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; border:2px solid var(--cardLine); }
+  .ph .step.done .ic { background:var(--ok); border-color:var(--ok); color:var(--bg); } .ph .step.done .ic svg { width:16px; height:16px; }
+  .ph .step.fail .ic { background:var(--err); border-color:var(--err); color:var(--bg); font-weight:700; font-size:13px; }
+  .ph .step.todo { color:var(--onv); }
+  .ph .step small { display:block; color:var(--onv); font-size:12px; }
+  .ph .scrim { position:absolute; inset:0; background:var(--scrim); z-index:5; }
+  .ph .sheet { position:absolute; left:0; right:0; bottom:0; max-height:88%; background:var(--sheet); border-radius:28px 28px 0 0; z-index:6; display:flex; flex-direction:column; --fbg:var(--sheet); animation:up .25s ease-out; }
+  @keyframes up { from { transform:translateY(40px); opacity:.4;} to { transform:none; opacity:1;} }
+  .ph .sheet .handle { width:32px; height:4px; border-radius:2px; background:var(--field); margin:10px auto 4px; flex:none; }
+  .ph .sheet .sbody { overflow:auto; padding:8px 20px 24px; display:flex; flex-direction:column; gap:14px; }
+  .ph .snack { position:absolute; left:12px; right:12px; bottom:76px; background:var(--on); color:var(--bg); border-radius:8px; padding:12px 14px; display:flex; align-items:center; gap:10px; font-size:14px; z-index:7; animation:fi .3s; }
+  .ph .snack span { flex:1; } .ph .snack b { color:var(--pri); filter:brightness(.8); cursor:pointer; }
+  .ph.light .snack b { filter:brightness(1.6); }
+  .ph .tiles { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .ph .tile { background:var(--card); border:1px solid var(--cardLine); border-radius:16px; padding:12px; height:86px; display:flex; flex-direction:column; justify-content:space-between; font-size:13px; }
+  .ph .tile b { font-weight:500; font-size:14px; }
+  .ph .hl { outline:2px solid var(--pri); outline-offset:4px; border-radius:14px; }
+  .ph .kv { display:flex; justify-content:space-between; font-size:14px; padding:6px 0; }
+  .ph .kv + .kv { border-top:1px solid var(--div); }
+  .ph .stepper { font-size:12px; color:var(--onv); display:flex; gap:6px; align-items:center; }
+  .ph .stepper i { width:18px; height:4px; border-radius:2px; background:var(--cardLine); display:inline-block; } .ph .stepper i.on { background:var(--pri); }
+  .ph .center { text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .ph .bigic { width:64px; height:64px; border-radius:50%; background:var(--chip); color:var(--onv); display:flex; align-items:center; justify-content:center; }
+  .ph .bigic svg { width:32px; height:32px; }
+  .ph .bigic.ok { background:color-mix(in srgb, var(--ok) 22%, transparent); color:var(--ok); }
+  .ph .bigic.radar { background:var(--pcon); color:var(--onPcon); position:relative; }
+  .ph .bigic.radar::before, .ph .bigic.radar::after { content:""; position:absolute; inset:0; border-radius:50%; border:2px solid var(--pri); animation:ring 2s ease-out infinite; }
+  .ph .bigic.radar::after { animation-delay:1s; }
+  @keyframes ring { from { transform:scale(1); opacity:.7;} to { transform:scale(1.9); opacity:0;} }
+  .ph [data-a] { cursor:pointer; }
+  .ph .radiorow { display:flex; gap:12px; align-items:flex-start; padding:6px 0; cursor:pointer; }
+  .ph .radiorow .radio { margin-top:2px; }
+  .ph .seg2 { display:flex; border:1px solid var(--field); border-radius:20px; overflow:hidden; height:40px; }
+  .ph .seg2 div { flex:1; display:flex; align-items:center; justify-content:center; font-size:13.5px; cursor:pointer; gap:6px; }
+  .ph .seg2 div + div { border-left:1px solid var(--field); }
+  .ph .seg2 div.on { background:var(--pcon); color:var(--onPcon); }
+  .ph .seg2 svg { width:16px; height:16px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="controls">
+    <h1>Discovery flow</h1>
+    <div class="sub">Tap through both phones. Left switches change the proposal and the scenario; the prompt at the bottom collects your choices and notes.</div>
+
+    <div class="group"><h2>Presets</h2><div class="presets" id="presets"></div></div>
+
+    <div class="group"><h2>Show</h2>
+      <div class="seg" data-k="view"></div>
+      <div class="lbl">Theme</div><div class="seg" data-k="theme"></div>
+    </div>
+
+    <div class="group"><h2>Proposal: finding devices</h2>
+      <div class="lbl">Where adding starts</div><div class="seg" data-k="entry"></div>
+      <div class="lbl">Searching</div><div class="seg" data-k="scanMode"></div>
+      <div class="lbl">Device rows</div><div class="seg" data-k="rowDetail"></div>
+      <div class="lbl">Devices already in the app</div><div class="seg" data-k="showAdded"></div>
+    </div>
+
+    <div class="group"><h2>Proposal: adding a device</h2>
+      <div class="lbl">Connect step opens as</div><div class="seg" data-k="connectAs"></div>
+      <div class="lbl">Unencrypted devices</div><div class="seg" data-k="plainConfirm"></div>
+      <div class="lbl">After connecting, ask for</div><div class="seg" data-k="finish"></div>
+      <div class="lbl">After adding, go to</div><div class="seg" data-k="after"></div>
+    </div>
+
+    <div class="group"><h2>Scenario (both phones)</h2>
+      <div class="lbl">Network</div><div class="seg" data-k="net"></div>
+      <div class="lbl">Connecting to a device</div><div class="seg" data-k="result"></div>
+      <div class="lbl">Bluetooth permission</div><div class="seg" data-k="btPerm"></div>
+      <div class="lbl">New device asks for a button press</div><div class="seg" data-k="btAuth"></div>
+      <div class="lbl">Wi-Fi password sent to the new device</div><div class="seg" data-k="wifiRes"></div>
+      <div style="margin-top:10px"><button class="tool" id="reset">Restart both phones</button></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="stage" id="stage"></div>
+    <div class="info">
+      <div class="box"><h3>What changes compared with the current app</h3><ul id="changes"></ul></div>
+      <div class="box"><h3>Notes for <span id="noteScreen"></span></h3>
+        <textarea id="note" placeholder="What you'd change on this proposed screen. Notes are kept per screen and added to the prompt."></textarea>
+        <div class="hint" style="margin-top:6px">General notes:</div>
+        <textarea id="general" placeholder="Anything about the whole flow."></textarea>
+      </div>
+    </div>
+    <div class="prompt">
+      <pre id="prompt"></pre>
+      <button class="copy" id="copy">Copy prompt</button>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ---------------- icons (Material, 24 dp) ---------------- */
+const IC = {
+  chip:"M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z",
+  lock:"M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+  lockOpen:"M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z",
+  chev:"M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+  back:"M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+  close:"M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
+  bt:"M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z",
+  qr:"M3 11h8V3H3v8zm2-6h4v4H5V5zm-2 16h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zm0 10h2v2h-2zm-6-6h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zm0-4h2v2h-2zm2 2h2v2h-2z",
+  refresh:"M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+  check:"M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+  wifi:"M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z",
+  home:"M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+  devices:"M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
+  list:"M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z",
+  add:"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+  addCircle:"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z",
+  settings:"M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
+  paste:"M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z",
+  info:"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+  warn:"M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+  bulb:"M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z",
+  kbd:"M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
+  expand:"M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z",
+  plug:"M16.01 7L16 3h-2v4h-4V3H8v4h-.01C7 6.99 6 7.99 6 8.99v5.49L9.5 18v3h5v-3l3.5-3.51v-5.5c0-1-1-2-1.99-1.99z",
+  thermo:"M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4zm-4-8c0-.55.45-1 1-1s1 .45 1 1h-1v1h1v2h-1v1h1v2h-2V5z",
+  fan:"M12 11c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1zm.5-9C17 2 17.11 5.57 14.75 6.75c-.99.49-1.43 1.54-1.62 2.47.48.2.9.51 1.22.91 3.7-2 7.68-1.21 7.68 2.37C22 17 18.43 17.11 17.25 14.75c-.5-.99-1.56-1.43-2.49-1.62-.2.48-.51.89-.91 1.22C15.85 18.05 15.06 22 11.48 22 7 22 6.89 18.43 9.25 17.25c.98-.49 1.42-1.53 1.62-2.45-.49-.2-.92-.52-1.24-.92C5.94 15.87 2 15.08 2 11.5 2 7 5.56 6.89 6.74 9.25c.5.99 1.56 1.42 2.49 1.62.19-.48.51-.9.91-1.22C8.15 5.95 8.94 2 12.5 2z",
+  eye:"M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+  search:"M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.11-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+  tune:"M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z",
+  touch:"M9 11.24V7.5a2.5 2.5 0 015 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z",
+};
+const ic = (n, cls='') => `<svg class="${cls}" viewBox="0 0 24 24"><path d="${IC[n]}"/></svg>`;
+
+/* ---------------- sample network (no real addresses) ---------------- */
+const DEVICES = [
+  { id:'kitchen', name:'Kitchen plug', host:'kitchen-plug.local', chip:'ESP32', board:'esp32dev', ver:'2026.11.0', enc:'required', icon:'plug', ents:{switch:1, sensor:6, button:1}, area:'Kitchen' },
+  { id:'lamp', name:'Desk lamp', host:'desk-lamp.local', chip:'ESP8266', board:'d1_mini', ver:'2026.10.3', enc:'available', icon:'bulb', ents:{light:1, sensor:2}, area:null },
+  { id:'garage', name:'Garage sensor', host:'garage-sensor.local', chip:'ESP32-C3', board:'esp32-c3-devkitm-1', ver:'2025.12.1', enc:'unknown', real:'required', icon:'thermo', ents:{sensor:4, binary:2}, area:'Garage' },
+  { id:'bedroom', name:'Bedroom light', host:'bedroom-light.local', chip:'ESP32', board:'esp32dev', ver:'2026.11.0', enc:'required', icon:'bulb', ents:{light:2, sensor:1}, area:'Bedroom' },
+];
+const MORE = [
+  { id:'hall', name:'Hall motion', host:'hall-motion.local', chip:'ESP32-C6', board:'esp32-c6-devkitc-1', ver:'2026.11.0', enc:'required', icon:'chip', ents:{binary:1, sensor:2} },
+  { id:'porch', name:'Porch light', host:'porch-light.local', chip:'ESP8266', board:'esp01_1m', ver:'2025.8.2', enc:'none', icon:'bulb', ents:{light:1} },
+  { id:'fan', name:'Ceiling fan', host:'ceiling-fan.local', chip:'ESP32', board:'esp32dev', ver:'2026.11.0', enc:'required', icon:'fan', ents:{fan:1, light:1} },
+  { id:'heater', name:'Water heater', host:'water-heater.local', chip:'ESP32-S3', board:'esp32-s3-devkitc-1', ver:'2026.9.0', enc:'required', icon:'thermo', ents:{switch:1, sensor:3, number:1} },
+];
+const ADDED = [ { name:'Living room lights', place:'Living room', icon:'bulb' }, { name:'Office plug', place:'Office', icon:'plug' } ];
+const NEWDEV = { id:'new', name:'Workshop relay', host:'workshop-relay.local', chip:'ESP32-C3', board:'esp32-c3-devkitm-1', ver:'2026.11.0', enc:'available', icon:'chip', ents:{switch:2, sensor:1}, bt:'esp32-c3-workshop' };
+const LOCS = ['Kitchen', 'Living room', 'Bedroom', 'Garage'];
+const SAMPLE_KEY = 'Q2hhbmdlTWVQbGVhc2VUaGlzSXNOb3RBUmVhbEtleSE=';
+
+/* ---------------- controls ---------------- */
+const OPTS = {
+  view:     [['both','Current + proposed'],['proposed','Proposed only'],['current','Current only']],
+  theme:    [['dark','Dark'],['light','Light']],
+  entry:    [['tab','"Add" tab'],['discover','"Discover" tab'],['plus','+ on Devices (3 tabs)']],
+  scanMode: [['auto','Automatic while open'],['manual','Search button']],
+  rowDetail:[['minimal','Name + chip + lock'],['detailed','Board and version too']],
+  showAdded:[['yes','List them, folded'],['no','Hide them']],
+  connectAs:[['sheet','Bottom sheet'],['page','Full page']],
+  plainConfirm:[['warn','One tap, with a warning'],['check','Must tick "I understand"']],
+  finish:   [['full','Name, location, dashboard'],['place','Name and location'],['none','Nothing (add at once)']],
+  after:    [['device','Device page'],['stay','Stay, show "Added"'],['dashboard','Dashboard']],
+  net:      [['some','4 devices'],['many','8 devices'],['none','No devices'],['nowifi','No Wi-Fi']],
+  result:   [['ok','Works'],['wrongkey','Wrong key'],['unreachable','Unreachable']],
+  btPerm:   [['ask','Not granted yet'],['granted','Granted']],
+  btAuth:   [['no','No'],['yes','Yes']],
+  wifiRes:  [['ok','Joins'],['wrong','Wrong password']],
+};
+const DEFAULTS = { view:'both', theme:'dark', entry:'tab', scanMode:'auto', rowDetail:'minimal', showAdded:'yes', connectAs:'sheet', plainConfirm:'warn', finish:'full', after:'device',
+  net:'some', result:'ok', btPerm:'ask', btAuth:'no', wifiRes:'ok' };
+const S = { ...DEFAULTS };
+const PRESETS = {
+  'Recommended': {},
+  'Fewest taps': { finish:'none', after:'stay', connectAs:'sheet', rowDetail:'minimal' },
+  'Close to today': { entry:'discover', scanMode:'manual', connectAs:'page', rowDetail:'detailed', showAdded:'no', finish:'place', after:'stay' },
+  'Careful': { plainConfirm:'check', finish:'full', after:'device', rowDetail:'detailed' },
+  'Devices + button': { entry:'plus', connectAs:'sheet', after:'device' },
+};
+
+/* ---------------- phone state ---------------- */
+let timers = { p:[], c:[] };
+function later(k, ms, fn) { timers[k].push(setTimeout(() => { fn(); render(); }, ms)); }
+function clearT(k) { timers[k].forEach(clearTimeout); timers[k] = []; }
+const freshP = () => ({ screen:'add', dev:null, revealed:0, scanning:false, scanDone:false, key:'', keyErr:null, addedOpen:false, conStep:0, conFail:null, conDone:false, name:'', loc:null, dash:true,
+  snack:null, adv:false, plainOk:false, added:[], perm:false, bt:false, btScanning:false, prov:0, provErr:null, ssid:'', pw:'', manual:'idle', addr:'', needKeyMsg:false, iface:'native', fromProv:false });
+const freshC = () => ({ screen:'discover', dev:null, scanning:false, revealed:0, scanned:false, busy:false, err:null, key:'', mode:null, all:false, adv:false, added:[], btScanning:false, bt:false, prov:0, provErr:null, manual:false, look:null });
+let P = freshP(), C = freshC();
+const notes = {};
+let general = '';
+
+function network() {
+  if (S.net === 'none' || S.net === 'nowifi') return [];
+  return S.net === 'many' ? [...DEVICES, ...MORE] : DEVICES;
+}
+const devById = id => [...DEVICES, ...MORE, NEWDEV].find(d => d.id === id);
+const realEnc = d => d.real || (d.enc === 'unknown' ? 'none' : d.enc);
+function entSummary(d) {
+  const e = d.ents, parts = [];
+  const add = (n, one, many) => { if (e[n]) parts.push(e[n] + ' ' + (e[n] === 1 ? one : many)); };
+  add('light','light','lights'); add('switch','switch','switches'); add('fan','fan','fans'); add('number','number','numbers'); add('button','button','buttons');
+  add('sensor','sensor','sensors'); add('binary','binary sensor','binary sensors');
+  return parts;
+}
+const entCount = d => Object.values(d.ents).reduce((a, b) => a + b, 0);
+
+/* ---------------- shared phone chrome ---------------- */
+function header(title, sub, { nav, navLabel, actions = '' } = {}) {
+  return `<div class="hd ${nav ? 'nav' : ''}">${nav ? `<div class="ib" data-a="${nav}" title="${navLabel || ''}">${ic(navLabel === 'close' ? 'close' : 'back')}</div>` : ''}
+    <div class="t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${actions}</div>`;
+}
+function navbar(kind, active) {
+  let tabs;
+  if (kind === 'c') tabs = [['home','Dashboard','nav:dash'],['devices','Devices','nav:devices'],['list','Discover','nav:add'],['settings','Settings','nav:settings']];
+  else if (S.entry === 'plus') tabs = [['home','Dashboard','nav:dash'],['devices','Devices','nav:devices'],['settings','Settings','nav:settings']];
+  else tabs = [['home','Dashboard','nav:dash'],['devices','Devices','nav:devices'],[S.entry === 'tab' ? 'addCircle' : 'list', S.entry === 'tab' ? 'Add' : 'Discover','nav:add'],['settings','Settings','nav:settings']];
+  return `<div class="navbar">${tabs.map(([i, l, a]) => `<div class="${l.toLowerCase() === active || (active === 'add' && (l === 'Add' || l === 'Discover')) ? 'on' : ''}" data-a="${a}"><span class="pill">${ic(i)}</span>${l}</div>`).join('')}</div>`;
+}
+function frame(kind, inner, nav) {
+  return `<div class="ph ${S.theme === 'light' ? 'light' : ''}" id="ph-${kind}"><div class="sb"><span>9:41</span><span>▴ ◢ ▮</span></div>${inner}${nav === false ? '' : navbar(kind, nav)}</div>`;
+}
+const field = (label, value, { id = '', type = 'text', err = false, icon = '', ph = '', focus = false } = {}) =>
+  `<div class="field ${err ? 'err' : ''} ${focus ? 'focus' : ''}"><label>${label}</label><input data-in="${id}" type="${type}" value="${value}" placeholder="${ph}">${icon}</div>`;
+const lockIcon = enc => enc === 'required' ? `<span class="lk" title="Encrypted">${ic('lock')}</span>` : (enc === 'unknown' ? '' : `<span class="lk open" title="Not encrypted">${ic('lockOpen')}</span>`);
+
+/* =================================================================
+   PROPOSED
+   ================================================================= */
+const addTitle = () => S.entry === 'discover' ? 'Discover' : 'Add device';
+function startScanP() {
+  clearT('p'); P.scanning = true; P.scanDone = false; P.revealed = 0;
+  const list = network().filter(d => !P.added.includes(d.id));
+  list.forEach((_, i) => later('p', 500 + i * 650, () => { P.revealed = i + 1; }));
+  later('p', 500 + list.length * 650 + (list.length ? 1200 : 4500), () => { P.scanDone = true; if (S.scanMode === 'manual') P.scanning = false; });
+}
+function pRow(d) {
+  const enc = d.enc;
+  const encWord = { required:'Encrypted', available:'Not encrypted', none:'Not encrypted', unknown:'' }[enc];
+  const sub = S.rowDetail === 'minimal'
+    ? `<small class="clip">${[d.chip, encWord].filter(Boolean).join(' · ')}</small>`
+    : `<small class="clip">${d.chip} · ${d.board} · ESPHome ${d.ver}</small><small class="clip">${encWord || 'Encryption not advertised'}</small>`;
+  return `<div class="card fadein"><div class="row" data-a="open:${d.id}"><div class="av">${ic(d.icon)}</div><div class="tx"><b>${d.name}</b>${sub}</div>${lockIcon(enc)}<span class="chev">${ic('chev')}</span></div></div>`;
+}
+function pAddBody() {
+  const list = network().filter(d => !P.added.includes(d.id)).slice(0, P.revealed);
+  let h = '';
+  if (S.net === 'nowifi') {
+    h += `<div class="card"><div style="padding:18px" class="center"><div class="bigic">${ic('wifi')}</div><b style="font-size:16px;font-weight:500">Not connected to Wi-Fi</b>
+      <p class="muted small">Devices can only be found on the Wi-Fi network they are on. Connect the phone to it and this page searches by itself.</p>
+      <div class="obtn" data-a="toast:Opens Android's Wi-Fi settings">Open Wi-Fi settings</div></div></div>`;
+  } else {
+    const searching = P.scanning && !(S.net === 'none' && P.scanDone);
+    h += `<div class="sec">Found on this network ${list.length ? `<span class="n">${list.length}</span>` : ''}</div>`;
+    if (!P.scanning && !P.scanDone && S.scanMode === 'manual') {
+      h += `<div class="card"><div style="padding:18px" class="center"><div class="bigic">${ic('search')}</div><p class="muted small">Search for ESPHome devices on the Wi-Fi network this phone is on.</p><div class="btn" style="padding:0 22px" data-a="scan">Search</div></div></div>`;
+    }
+    h += list.map(pRow).join('');
+    if (searching && !(P.scanDone && list.length)) h += `<div class="skel"><div class="spin"></div>${list.length ? 'Looking for more…' : 'Looking for devices on this network…'}</div>`;
+    if (S.net === 'none' && P.scanDone) {
+      h += `<div class="card"><div style="padding:16px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:12px;align-items:center"><div class="bigic" style="width:44px;height:44px">${ic('search')}</div><div><b style="font-weight:500">No devices found yet</b><p class="small muted">Still listening. New devices appear here by themselves.</p></div></div>
+        <div class="small" style="display:flex;flex-direction:column;gap:6px">
+          <div><b style="font-weight:500">Is the device on Wi-Fi?</b> <span class="muted">A new device must join Wi-Fi first:</span> <span class="link" style="padding:0;display:inline" data-a="prov">set it up</span></div>
+          <div><b style="font-weight:500">Same network?</b> <span class="muted">The phone and device must be on the same Wi-Fi. Discovery does not cross VLANs or guest networks.</span></div>
+          <div><b style="font-weight:500">Has <code>api:</code>?</b> <span class="muted">Only devices with the Native API or web server are listed.</span></div>
+        </div>
+        <div class="obtn" data-a="manual">Enter its address instead</div></div></div>`;
+    }
+    if (S.showAdded === 'yes' && S.net !== 'none') {
+      const already = [...ADDED, ...P.added.map(id => ({ name: devById(id).name, place: P.loc || 'No location', icon: devById(id).icon }))];
+      h += `<div class="card"><div class="row" data-a="toggleAdded" style="min-height:52px"><div class="tx"><small style="font-size:14px;color:var(--on)">Already in the app · ${already.length}</small></div><span class="chev" style="transform:rotate(${P.addedOpen ? 180 : 0}deg)">${ic('expand')}</span></div>
+        ${P.addedOpen ? already.map(a => `<div class="row" data-a="toast:Opens the device page"><div class="av muted">${ic(a.icon)}</div><div class="tx"><b>${a.name}</b><small>${a.place}</small></div><span class="chev">${ic('chev')}</span></div>`).join('') : ''}</div>`;
+    }
+  }
+  h += `<div class="sec gap">Other ways to add</div>
+    <div class="card">
+      <div class="row" data-a="prov"><div class="av">${ic('bt')}</div><div class="tx"><b>Set up a new device</b><small>Not on Wi-Fi yet: send it your Wi-Fi over Bluetooth or a QR code</small></div><span class="chev">${ic('chev')}</span></div>
+      <div class="row" data-a="manual"><div class="av">${ic('kbd')}</div><div class="tx"><b>Enter an address</b><small>For devices on another network or subnet</small></div><span class="chev">${ic('chev')}</span></div>
+    </div>`;
+  return h;
+}
+function pAddPage() {
+  const n = network().filter(d => !P.added.includes(d.id)).slice(0, P.revealed).length;
+  let sub = 'Devices on this Wi-Fi';
+  if (S.net === 'nowifi') sub = 'No Wi-Fi connection';
+  else if (P.scanning && !P.scanDone) sub = `<span class="dot"></span>Searching…`;
+  else if (P.scanning && P.scanDone) sub = `<span class="dot" style="animation-duration:3s"></span>Listening · ${n ? n + ' found' : 'nothing yet'}`;
+  else if (P.scanDone) sub = `${n} found · searched just now`;
+  const act = S.scanMode === 'manual' && S.net !== 'nowifi' ? (P.scanning ? `<div class="tb" data-a="stopscan">Stop</div>` : `<div class="ib" data-a="scan" title="Search again">${ic('refresh')}</div>`) : '';
+  return header(addTitle(), sub, { nav: S.entry === 'plus' ? 'nav:devices' : null, navLabel:'back', actions: act }) + `<div class="body">${pAddBody()}</div>`;
+}
+/* connect step */
+function devHead(d, extra = '') {
+  return `<div style="display:flex;gap:14px;align-items:center"><div class="av big">${ic(d.icon)}</div><div style="flex:1;min-width:0"><b style="font-size:18px;font-weight:500;display:block">${d.name}</b><small class="muted" style="font-size:12.5px">${d.chip} · ${d.host}</small></div>${extra}</div>`;
+}
+function stepper(n) {
+  if (S.finish === 'none') return '';
+  return `<div class="stepper"><i class="${n >= 1 ? 'on' : ''}"></i><i class="${n >= 2 ? 'on' : ''}"></i><span>Step ${n} of 2 · ${n === 1 ? 'Connect' : 'Name and place'}</span></div>`;
+}
+function advBlock(d) {
+  if (!P.adv) return `<div class="link" data-a="adv">${S.connectAs === 'sheet' ? 'Connection options' : 'Connection options'}</div>`;
+  return `<div class="sec" style="margin-top:4px">Connection options</div>
+    <div class="seg2"><div class="${P.iface === 'native' ? 'on' : ''}" data-a="iface:native">Native API</div><div class="${P.iface === 'web' ? 'on' : ''}" data-a="iface:web">Web server</div></div>
+    ${field('Address', d.host, { id:'host' })}
+    <div style="display:flex;gap:12px;align-items:center"><div style="flex:1"><div style="font-size:14px">Follow the device when its address changes</div><div class="small muted">Uses discovery to find it again</div></div><div class="switch on"></div></div>
+    ${field('Port', P.iface === 'web' ? '80' : '6053', { id:'port' })}
+    <div class="link" data-a="adv">Hide options</div>`;
+}
+function pConnectInner() {
+  const d = devById(P.dev);
+  const enc = P.needKeyMsg ? 'required' : d.enc;
+  let h = stepper(1) + devHead(d);
+  if (P.fromProv) h += `<div class="note"><span style="color:var(--ok)">${ic('check')}</span><span>Joined your Wi-Fi and found on the network.</span></div>`;
+  if (P.iface === 'web') {
+    h += `<p class="muted small">The web server is reached over plain HTTP. Add a username and password if the device has <code>web_server: auth:</code>.</p>
+      ${field('Username (optional)', '', { id:'u' })}${field('Password (optional)', '', { id:'pw', type:'password' })}
+      <div class="btn" data-a="connect">Connect</div>`;
+  } else if (enc === 'required') {
+    if (P.needKeyMsg) h += `<div class="note"><span>${ic('lock')}</span><span>This device uses encryption. Enter its key to continue.</span></div>`;
+    h += `<p class="small muted">${P.needKeyMsg ? '' : 'This device only accepts encrypted connections. '}Copy the key from <code>api: encryption: key:</code> in its ESPHome configuration.</p>
+      ${field('Encryption key', P.key, { id:'key', type:'password', err:!!P.keyErr, focus:!P.keyErr && !P.key, ph:'44 characters ending in =', icon:`<span class="ph-ic" data-a="paste" title="Paste">${ic('paste')}</span>` })}
+      ${P.keyErr ? `<div class="help err">${P.keyErr}</div>` : ''}
+      <div class="btn ${P.key ? '' : 'dis'}" data-a="connect">Connect</div>`;
+  } else if (enc === 'unknown') {
+    h += `<p class="small muted">The device does not say whether it uses encryption. The app checks when it connects and asks for a key only if it is needed.</p><div class="btn" data-a="connect">Connect</div>`;
+  } else {
+    h += `<div class="note warn">${ic('warn')}<span><b style="font-weight:500">Not encrypted.</b> Others on this Wi-Fi can see and control it. ${d.enc === 'available' ? 'You can add an encryption key to its configuration later.' : ''}</span></div>`;
+    if (S.plainConfirm === 'check') h += `<div class="radiorow" data-a="plainOk"><span class="check ${P.plainOk ? 'on' : ''}">${P.plainOk ? ic('check') : ''}</span><span style="font-size:14px">I understand, connect without encryption</span></div>`;
+    h += `<div class="btn ${S.plainConfirm === 'check' && !P.plainOk ? 'dis' : ''}" data-a="connect">Connect</div>`;
+  }
+  h += advBlock(d);
+  return h;
+}
+function pConnectingInner() {
+  const d = devById(P.dev);
+  const enc = P.iface === 'native' && (P.needKeyMsg || d.enc === 'required');
+  const steps = [['Reaching the device', d.host], ...(enc ? [['Secure handshake', 'Checking the key']] : []), ['Reading its controls', 'Lights, switches and sensors']];
+  const failAt = P.conFail ? (P.conFail === 'unreachable' ? 0 : 1) : -1;
+  let h = stepper(1) + devHead(d) + `<div class="steps">` + steps.map(([t, s], i) => {
+    const cls = i === failAt ? 'fail' : i < P.conStep ? 'done' : i === P.conStep ? 'now' : 'todo';
+    const icon = cls === 'done' ? ic('check') : cls === 'fail' ? '!' : cls === 'now' ? '<div class="spin"></div>' : '';
+    return `<div class="step ${cls}"><span class="ic" style="${cls === 'now' ? 'border:0' : ''}">${icon}</span><div>${t}<small>${s}</small></div></div>`;
+  }).join('') + `</div>`;
+  if (P.conFail === 'unreachable') {
+    h += `<div class="note warn">${ic('warn')}<span><b style="font-weight:500">${d.name} did not answer.</b> It may be off, restarting, or on another network.</span></div>
+      <div class="btn" data-a="connect">Try again</div>
+      <div class="obtn full" data-a="addAnyway">Add anyway, connect when it's online</div>
+      <div class="link" data-a="back1">Change connection options</div>`;
+  } else if (!P.conFail) h += `<div class="obtn" data-a="back1">Cancel</div>`;
+  return h;
+}
+function runConnect() {
+  const d = devById(P.dev);
+  if (P.iface === 'native' && !P.needKeyMsg && d.enc === 'required' && !P.key) { P.keyErr = 'Enter or paste the key first.'; return; }
+  if (P.iface === 'native' && P.key && P.key.length !== 44) { P.keyErr = 'The key is 32 bytes in Base64: 44 characters ending in =.'; return; }
+  if (d.enc !== 'required' && !P.needKeyMsg && P.iface === 'native' && (d.enc === 'available' || d.enc === 'none') && S.plainConfirm === 'check' && !P.plainOk) return;
+  clearT('p'); P.screen = 'connecting'; P.conStep = 0; P.conFail = null; P.keyErr = null;
+  const enc = P.iface === 'native' && (P.needKeyMsg || d.enc === 'required');
+  if (S.result === 'unreachable') { later('p', 1600, () => { P.conFail = 'unreachable'; }); return; }
+  later('p', 700, () => { P.conStep = 1; });
+  // Unknown advert that turns out to need a key: ask for it, no dead end.
+  if (P.iface === 'native' && d.enc === 'unknown' && realEnc(d) === 'required' && !P.needKeyMsg) { later('p', 1300, () => { P.needKeyMsg = true; P.screen = 'connect'; }); return; }
+  if (enc && S.result === 'wrongkey') { later('p', 1400, () => { P.screen = 'connect'; P.keyErr = 'The device rejected this key. Check that it matches api: encryption: key: in its configuration.'; }); return; }
+  later('p', 1400, () => { P.conStep = 2; });
+  later('p', 2100, () => { P.conStep = 3; });
+  later('p', 2600, () => { P.name = d.name; P.loc = d.area && LOCS.includes(d.area) ? null : null; P.screen = S.finish === 'none' ? 'done' : 'finish'; if (S.finish === 'none') completeAdd(); });
+}
+function pFinishInner() {
+  const d = devById(P.dev);
+  const secure = P.iface === 'native' && (P.needKeyMsg || d.enc === 'required');
+  let h = stepper(2) + `<div style="display:flex;gap:12px;align-items:center"><div class="bigic ok" style="width:44px;height:44px">${ic('check')}</div><div><b style="font-weight:500;font-size:16px">${P.iface === 'web' ? 'Connected to the web server' : secure ? 'Connected securely' : 'Connected, not encrypted'}</b><div class="small muted">${entCount(d)} controls and sensors</div></div></div>
+    <div class="chips">${entSummary(d).map(s => `<span class="tag">${s}</span>`).join('')}</div>
+    ${field('Name', P.name, { id:'name' })}
+    <div class="sec" style="color:var(--on);font-weight:500">Location</div>
+    <div class="chips">${['No location', ...LOCS].map(l => `<span class="chip ${(P.loc || 'No location') === l ? 'on' : ''}" data-a="loc:${l}">${(P.loc || 'No location') === l ? ic('check') : ''}${l}</span>`).join('')}<span class="chip" data-a="toast:Asks for a name and creates the location">${ic('add')}New</span></div>`;
+  if (d.area) h += `<div class="small muted" style="margin-top:-6px">The device's configuration says area "${d.area}".</div>`;
+  if (S.finish === 'full') h += `<div style="display:flex;gap:12px;align-items:center"><div style="flex:1"><div style="font-size:14.5px">Add to dashboard “Home”</div><div class="small muted">As a new section with its main controls</div></div><div class="switch ${P.dash ? 'on' : ''}" data-a="dash"></div></div>`;
+  h += `<div class="btn" data-a="finish">Add device</div>`;
+  return h;
+}
+function completeAdd() {
+  const d = devById(P.dev);
+  if (d.id !== 'new') P.added.push(d.id);
+  P.snack = `${P.name || d.name} added`;
+  P.screen = S.after === 'device' ? 'devpage' : S.after === 'dashboard' ? 'dash' : 'add';
+  later('p', 4000, () => { P.snack = null; });
+}
+function pDevPage() {
+  const d = devById(P.dev);
+  return header(P.name || d.name, `${P.loc ? P.loc + ' · ' : ''}<span style="color:var(--ok)">Connected</span>`, { nav:'nav:devices', navLabel:'back' }) +
+    `<div class="body"><div class="card"><div style="display:flex;gap:14px;padding:16px;align-items:center"><div class="av big">${ic(d.icon)}</div><div><b style="font-size:20px;font-weight:500">${P.name || d.name}</b><div class="muted small">${P.loc || 'No location'} · Connected</div></div></div></div>
+    <div class="sec">Controls and sensors</div><div class="card" style="padding:4px 16px">${entSummary(d).map(s => `<div class="kv"><span>${s}</span><span class="muted">…</span></div>`).join('')}</div></div>`;
+}
+function pDash() {
+  const d = devById(P.dev);
+  const tiles = n => Array.from({ length:n }, (_, i) => `<div class="tile"><span style="color:var(--pri)">${ic(i ? 'thermo' : d.icon)}</span><div><b>${i ? 'Sensor ' + i : (P.name || d.name)}</b><div class="muted">${i ? '21.4 °C' : 'Off'}</div></div></div>`).join('');
+  return header('Home', 'Summary · 6 on') + `<div class="body">
+    <div class="sec">Living room</div><div class="tiles">${['Ceiling','Lamp'].map(n => `<div class="tile"><span style="color:var(--pri)">${ic('bulb')}</span><div><b>${n}</b><div class="muted">On · 60%</div></div></div>`).join('')}</div>
+    ${P.dash && S.finish === 'full' ? `<div class="hl"><div class="sec" style="margin-bottom:12px">${P.name || d.name} <span class="tag">New</span></div><div class="tiles">${tiles(2)}</div></div>` : `<p class="small muted">Not added to a dashboard. Add it later from the dashboard's edit mode.</p>`}</div>`;
+}
+/* manual */
+function pManual() {
+  let h = header('Enter an address', 'For devices discovery cannot see', { nav:'back:add', navLabel:'back' }) + `<div class="body">
+    ${field('Address', P.addr, { id:'addr', ph:'garage-sensor.local', focus:true })}
+    <div class="help">An IP address or hostname. Add <code>:port</code> only if it isn't the default (6053, or 80 for the web server).</div>`;
+  if (P.manual === 'looking') h += `<div style="display:flex;gap:10px;align-items:center"><div class="spin"></div><span>Looking for a device at ${P.addr || 'garage-sensor.local'}…</span></div>`;
+  else if (P.manual === 'fail') h += `<div class="note warn">${ic('warn')}<span><b style="font-weight:500">Nothing answered there.</b> Check the address and that the phone can reach that network.</span></div>
+      <div class="obtn full" data-a="manualAnyway">Add it anyway</div>`;
+  h += `<div class="btn ${P.manual === 'looking' ? 'dis' : ''}" data-a="lookup">${P.manual === 'fail' ? 'Try again' : 'Find device'}</div>
+    <p class="small muted">The app connects once to read the device's name and whether it uses encryption, then asks only for what is missing.</p></div>`;
+  return h;
+}
+/* provisioning */
+function startBt() { clearT('p'); P.btScanning = true; P.bt = false; later('p', 1800, () => { P.bt = true; }); later('p', 9000, () => { P.btScanning = false; }); }
+function pProv() {
+  let h = header('Set up a new device', 'Put it on your Wi-Fi', { nav:'back:add', navLabel:'back' }) + `<div class="body">
+    <p class="small muted">For a device that has ESPHome but is not on Wi-Fi yet. Power it on near the phone.</p>
+    <div class="sec">Nearby over Bluetooth ${P.btScanning ? '<span class="spin" style="width:14px;height:14px"></span>' : ''}</div>`;
+  if (S.btPerm === 'ask' && !P.perm) {
+    h += `<div class="card"><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:12px"><div class="av">${ic('bt')}</div><p class="small">To find devices waiting for Wi-Fi, allow <b style="font-weight:500">Nearby devices</b>. The app uses it only on this page.</p></div><div class="btn" data-a="perm">Allow and search</div></div></div>`;
+  } else {
+    if (P.bt) h += `<div class="card fadein"><div class="row" data-a="pickbt"><div class="av">${ic('bt')}</div><div class="tx"><b>${NEWDEV.bt}</b><small>Waiting for Wi-Fi settings${S.btAuth === 'yes' ? ' · button press needed' : ''}</small></div><span class="chev">${ic('chev')}</span></div></div>`;
+    if (P.btScanning && !P.bt) h += `<div class="skel"><div class="spin"></div>Looking for devices waiting for Wi-Fi…</div>`;
+    if (!P.btScanning && !P.bt) h += `<div class="obtn" data-a="btscan">Search again</div>`;
+    if (!P.btScanning && P.bt) h += `<div class="link" data-a="btscan">Search again</div>`;
+  }
+  h += `<div class="sec gap">Other ways</div><div class="card">
+      <div class="row" data-a="toast:Opens the QR scanner, then Android sends this phone's Wi-Fi to the device"><div class="av">${ic('qr')}</div><div class="tx"><b>Scan its QR code</b><small>Wi-Fi Easy Connect code on the device's screen or box</small></div><span class="chev">${ic('chev')}</span></div>
+      <div class="row" data-a="toast:Opens the ESPHome docs: flash with ESPHome Web or the dashboard first"><div class="av muted">${ic('info')}</div><div class="tx"><b>Not listed?</b><small>Bluetooth needs <code>esp32_improv</code>, the QR code needs <code>wifi: dpp:</code> in its configuration</small></div><span class="chev">${ic('chev')}</span></div>
+    </div></div>`;
+  return h;
+}
+function pProvWifi() {
+  return header('Wi-Fi for the device', NEWDEV.bt, { nav:'back:prov', navLabel:'back' }) + `<div class="body">
+    <p class="small muted">The device joins this network. The password goes only to the device, over Bluetooth.</p>
+    ${field('Network name', P.ssid, { id:'ssid', ph:'HomeWiFi' })}
+    <div class="chips" style="margin-top:-4px"><span class="chip" data-a="ssid">${ic('wifi')}Use this phone's network</span></div>
+    ${field('Password', P.pw, { id:'pw', type:'password', err: !!P.provErr, icon:`<span class="ph-ic">${ic('eye')}</span>` })}
+    ${P.provErr ? `<div class="help err">${P.provErr}</div>` : ''}
+    <div class="btn ${P.ssid ? '' : 'dis'}" data-a="send">Connect device to Wi-Fi</div>
+    <p class="small muted">Must be a 2.4 GHz network unless the device supports 5 GHz.</p></div>`;
+}
+function pProvRun() {
+  const steps = [['Connect over Bluetooth'], ...(S.btAuth === 'yes' ? [['Press the button on the device', 'It allows Wi-Fi setup for a minute']] : []), ['Send Wi-Fi settings'], ['Device joins your Wi-Fi', 'Usually 5 to 20 seconds'], ['Find it on your network']];
+  const failAt = P.provErr ? steps.findIndex(s => s[0].startsWith('Device joins')) : -1;
+  return header('Setting up', NEWDEV.bt, { nav:'back:prov', navLabel:'close' }) + `<div class="body"><div class="steps">` + steps.map(([t, s], i) => {
+    const cls = i === failAt ? 'fail' : i < P.prov ? 'done' : i === P.prov ? 'now' : 'todo';
+    const icn = cls === 'done' ? ic('check') : cls === 'fail' ? '!' : cls === 'now' ? '<div class="spin"></div>' : '';
+    return `<div class="step ${cls}"><span class="ic" style="${cls === 'now' ? 'border:0' : ''}">${icn}</span><div>${t}${s ? `<small>${s}</small>` : ''}</div></div>`;
+  }).join('') + `</div>${P.provErr ? `<div class="note warn">${ic('warn')}<span>${P.provErr}</span></div><div class="btn" data-a="back:provwifi">Check the password</div>` : ''}
+    ${!P.provErr ? '<p class="small muted">Keep the phone near the device. When it is on the network you continue straight to adding it.</p>' : ''}</div>`;
+}
+function runProv() {
+  clearT('p'); P.screen = 'provrun'; P.prov = 0; P.provErr = null;
+  const auth = S.btAuth === 'yes';
+  const seq = auth ? [800, 3200, 3800, 6000, 7400] : [800, 1500, 3700, 5100];
+  seq.forEach((t, i) => later('p', t, () => {
+    const joinIdx = auth ? 3 : 2;
+    if (S.wifiRes === 'wrong' && i === joinIdx) { P.provErr = 'The device could not join “' + (P.ssid || 'HomeWiFi') + '”. The password may be wrong.'; clearT('p'); return; }
+    P.prov = i + 1;
+  }));
+  later('p', seq[seq.length - 1] + 600, () => { if (!P.provErr) { P.dev = 'new'; P.fromProv = true; P.screen = 'connect'; P.key = ''; P.keyErr = null; } });
+}
+function renderP() {
+  const s = P.screen;
+  const addNav = S.entry === 'plus' ? 'devices' : 'add';
+  if (s === 'connect' || s === 'connecting' || s === 'finish') {
+    const inner = s === 'connect' ? pConnectInner() : s === 'connecting' ? pConnectingInner() : pFinishInner();
+    const d = devById(P.dev);
+    if (S.connectAs === 'sheet' && !P.fromProv)
+      return frame('p', pAddPage() + `<div class="scrim" data-a="closeSheet"></div><div class="sheet"><div class="handle"></div><div class="sbody">${inner}</div></div>`, addNav);
+    return frame('p', header(s === 'finish' ? 'Almost done' : 'Add ' + d.name, null, { nav:'closeSheet', navLabel:'close' }) + `<div class="body" style="--fbg:var(--bg)">${inner}</div>`, addNav);
+  }
+  let page, nav = addNav;
+  if (s === 'devpage') { page = pDevPage(); nav = 'devices'; }
+  else if (s === 'dash') { page = pDash(); nav = 'dashboard'; }
+  else if (s === 'manual') page = pManual();
+  else if (s === 'prov') page = pProv();
+  else if (s === 'provwifi') page = pProvWifi();
+  else if (s === 'provrun') page = pProvRun();
+  else if (s === 'devices') { page = devicesPage('p'); nav = 'devices'; }
+  else if (s === 'other') { page = header(P.otherTitle, null) + `<div class="body"><p class="muted small">Not part of this playground. Use the bottom bar to go back.</p></div>`; nav = P.otherTitle.toLowerCase(); }
+  else page = pAddPage();
+  const snack = P.snack ? `<div class="snack"><span>${P.snack}</span>${S.after === 'stay' ? '<b data-a="openAdded">Open</b>' : ''}</div>` : '';
+  return frame('p', page + snack, nav);
+}
+function devicesPage(k) {
+  const st = k === 'p' ? P : C;
+  const list = [...ADDED.map(a => ({ name:a.name, place:a.place, icon:a.icon })), ...st.added.map(id => ({ name:devById(id).name, place: k === 'p' ? (P.loc || 'No location') : 'No location', icon:devById(id).icon }))];
+  const act = k === 'p' && S.entry === 'plus' ? `<div class="ib" data-a="nav:add" title="Add device">${ic('add')}</div>` : '';
+  return header('Devices', list.length + ' devices', { actions: act }) + `<div class="body">${list.map(d => `<div class="card"><div class="row"><div class="av">${ic(d.icon)}</div><div class="tx"><b>${d.name}</b><small>${d.place} · <span style="color:var(--ok)">Connected</span></small></div><span class="chev">${ic('chev')}</span></div></div>`).join('')}
+    ${k === 'p' && S.entry === 'plus' ? `<p class="small muted">Tap + to add a device.</p>` : ''}</div>`;
+}
+
+function actP(a, arg) {
+  const [cmd, val] = [a, arg];
+  switch (cmd) {
+    case 'nav':
+      clearT('p'); P.snack = null;
+      if (val === 'add') { P.screen = 'add'; P.dev = null; if (S.scanMode === 'auto') startScanP(); }
+      else if (val === 'devices') P.screen = 'devices';
+      else { P.screen = 'other'; P.otherTitle = val === 'dash' ? 'Dashboard' : 'Settings'; }
+      break;
+    case 'back': clearT('p'); P.screen = val; if (val === 'add' && S.scanMode === 'auto' && !P.scanDone) startScanP(); if (val === 'prov' && (S.btPerm === 'granted' || P.perm)) startBt(); break;
+    case 'scan': startScanP(); break;
+    case 'stopscan': clearT('p'); P.scanning = false; P.scanDone = true; break;
+    case 'toggleAdded': P.addedOpen = !P.addedOpen; break;
+    case 'open': P.dev = val; P.screen = 'connect'; P.key = ''; P.keyErr = null; P.adv = false; P.plainOk = false; P.needKeyMsg = false; P.iface = 'native'; P.fromProv = false; P.conFail = null; break;
+    case 'closeSheet': clearT('p'); P.screen = P.fromProv ? 'add' : 'add'; P.fromProv = false; if (S.scanMode === 'auto') { P.scanning = true; } break;
+    case 'paste': P.key = SAMPLE_KEY; P.keyErr = null; break;
+    case 'plainOk': P.plainOk = !P.plainOk; break;
+    case 'adv': P.adv = !P.adv; break;
+    case 'iface': P.iface = val; break;
+    case 'connect': runConnect(); break;
+    case 'back1': clearT('p'); P.screen = 'connect'; P.conFail = null; P.adv = true; break;
+    case 'addAnyway': clearT('p'); P.name = devById(P.dev).name; if (S.finish === 'none') completeAdd(); else P.screen = 'finish'; break;
+    case 'loc': P.loc = val === 'No location' ? null : val; break;
+    case 'dash': P.dash = !P.dash; break;
+    case 'finish': clearT('p'); completeAdd(); break;
+    case 'openAdded': clearT('p'); P.snack = null; P.screen = 'devpage'; break;
+    case 'manual': clearT('p'); P.screen = 'manual'; P.manual = 'idle'; break;
+    case 'lookup':
+      P.manual = 'looking';
+      later('p', 1500, () => {
+        if (S.result === 'unreachable') { P.manual = 'fail'; return; }
+        P.manual = 'idle'; P.dev = 'garage'; P.needKeyMsg = true; P.screen = 'connect'; P.key = ''; P.keyErr = null; P.fromProv = false; P.iface = 'native';
+      });
+      break;
+    case 'manualAnyway': P.dev = 'garage'; P.needKeyMsg = false; P.screen = 'connect'; P.adv = true; P.manual = 'idle'; break;
+    case 'prov': clearT('p'); P.screen = 'prov'; P.bt = false; if (S.btPerm === 'granted' || P.perm) startBt(); break;
+    case 'perm': P.perm = true; startBt(); break;
+    case 'btscan': startBt(); break;
+    case 'pickbt': clearT('p'); P.screen = 'provwifi'; P.provErr = null; break;
+    case 'ssid': P.ssid = 'HomeWiFi'; break;
+    case 'send': if (!P.ssid) return; runProv(); break;
+    case 'toast': toast('p', val); return;
+  }
+  render();
+}
+
+/* =================================================================
+   CURRENT APP (as built today)
+   ================================================================= */
+function startScanC() {
+  clearT('c'); C.scanning = true; C.revealed = 0;
+  const list = network().filter(d => !C.added.includes(d.id));
+  if (S.net === 'nowifi') { later('c', 600, () => { C.scanning = false; C.scanned = true; C.err = 'Discovery failed (0). Check Wi-Fi and try again.'; }); return; }
+  list.forEach((_, i) => later('c', 700 + i * 700, () => { C.revealed = i + 1; }));
+  later('c', 30000 > 0 ? 6000 : 0, () => { C.scanning = false; C.scanned = true; });
+}
+function cDiscover() {
+  const act = C.scanning ? `<span class="spin" style="margin-right:4px"></span><div class="tb" data-a="stop">Stop</div>` : `<div class="ib" data-a="refresh" title="Search for devices">${ic('refresh')}</div>`;
+  const list = network().filter(d => !C.added.includes(d.id)).slice(0, C.revealed);
+  const encText = { required:'Encrypted · needs its encryption key', available:'Not encrypted · encryption can be enabled on the device', none:'Not encrypted', unknown:'Encryption unknown' };
+  let h = header('Discover', 'Devices on this network', { actions: act }) + `<div class="body">`;
+  if (!C.scanning && C.err) h += `<p class="small errt">${C.err}</p>`;
+  if (!list.length && !C.scanning && !C.scanned) h += `<p class="muted">Tap Refresh to search for devices on this network.</p>`;
+  if (!list.length && !C.scanning && C.scanned && !C.err) h += `<div class="card"><div style="padding:16px;display:flex;flex-direction:column;gap:4px"><b style="font-weight:500;font-size:14px">No new devices found</b>
+    <p class="small">• The phone must be on the same Wi-Fi network as the device.</p><p class="small">• Discovery (mDNS) does not cross VLANs or subnets unless the network repeats it.</p>
+    <p class="small">• The device needs the api: component; devices already added to the app are hidden.</p><p class="small">You can still add a device by its address.</p></div></div>`;
+  h += list.map(d => `<div class="card fadein"><div class="row" data-a="open:${d.id}"><div class="av">${ic('chip')}</div><div class="tx"><b>${d.name}</b><small>${[d.chip, d.board, 'ESPHome ' + d.ver].join(' · ')} · ${encText[d.enc]}</small></div>${lockIcon(d.enc)}<span class="chev">${ic('chev')}</span></div></div>`).join('');
+  h += `<div class="obtn" data-a="prov">Set up a new device on Wi-Fi</div><div class="obtn" data-a="manual">Add a device by address</div></div>`;
+  return h;
+}
+function cSetup() {
+  const d = C.manual ? null : devById(C.dev);
+  const primary = !d ? ['encrypted','plain'] : d.enc === 'required' ? ['encrypted'] : (d.enc === 'unknown' ? ['encrypted','plain'] : ['plain']);
+  const rec = !d ? null : d.enc === 'required' ? 'encrypted' : d.enc === 'unknown' ? null : 'plain';
+  if (C.mode === null) C.mode = rec || '';
+  const modes = C.all ? ['encrypted','plain','web','web_auth'] : primary;
+  const L = { encrypted:['Encrypted','Native API with the device\'s encryption key'], plain:['Unencrypted','Native API without encryption'], web:['Web server','HTTP, no login'], web_auth:['Web server with login','HTTP with username and password'] };
+  const encText = { required:'Encrypted · needs its encryption key', available:'Not encrypted · encryption can be enabled on the device', none:'Not encrypted', unknown:'Encryption unknown' };
+  let h = header('Set up device', d ? d.name : (C.look?.name || null), { nav:'cancel', navLabel:'close', actions:`<div class="tb" data-a="add">Add</div>` }) + `<div class="body">`;
+  if (d) h += `<div class="card"><div style="padding:16px;display:flex;gap:10px;align-items:center"><div style="flex:1"><b style="font-weight:500;font-size:16px">${d.name}</b><div class="small muted">${[d.chip, d.board, 'ESPHome ' + d.ver].join(' · ')}</div><div class="small">${encText[d.enc]}</div></div>${lockIcon(d.enc)}</div></div>`;
+  h += field('Name', d ? d.name : (C.look?.name || ''), { id:'cname' });
+  h += `<div style="display:flex;align-items:center"><b style="flex:1;font-weight:500;font-size:14px">Location</b><div class="obtn" style="align-self:auto" data-a="toast:Dropdown of locations">No location ▾</div></div>`;
+  if (C.manual) h += `<div style="display:flex;gap:8px">${field('Address or hostname', '', { id:'chost' }).replace('class="field', 'style="flex:1" class="field')}${field('Port', '6053', { id:'cport' }).replace('class="field', 'style="width:90px" class="field')}</div>
+    <div class="obtn" data-a="lookup">Look up device</div>`;
+  h += `<div class="sec gap">Connection</div>`;
+  h += modes.map(m => `<div class="radiorow" data-a="mode:${m}"><span class="radio ${C.mode === m ? 'on' : ''}"></span><div><div style="font-size:15px">${L[m][0]}${m === rec ? ' (recommended)' : ''}</div><div class="small muted">${L[m][1]}</div></div></div>`).join('');
+  if (!C.all) h += `<div class="link" data-a="all">Other connection types</div>`;
+  if (d && d.enc === 'available' && C.mode === 'plain') h += `<p class="small">This device supports encryption but has no key yet. Add api: encryption: key: to its configuration to secure it.</p>`;
+  if (['plain','web','web_auth'].includes(C.mode)) h += `<p class="small errt">This connection is unencrypted. Device controls and states may be visible on your network.</p>`;
+  if (C.mode === 'encrypted') h += field('Encryption key', C.key, { id:'ckey', type:'password', icon:`<span class="ph-ic" data-a="paste">${ic('paste')}</span>` }) + `<div class="help">From the device's api: encryption: key setting.</div>`;
+  if (!C.manual) {
+    h += `<div class="link" data-a="adv">${C.adv ? 'Hide advanced settings' : 'Advanced settings'}</div>`;
+    if (C.adv) h += `<div class="radiorow"><span class="check on">${ic('check')}</span><span style="font-size:14px">Update the address automatically when the device moves</span></div>${field('Address', d.host, {})}${field('Port', '6053', {})}`;
+  }
+  if (C.busy) h += `<div style="display:flex;gap:10px;align-items:center"><div class="spin"></div>Connecting to the device…</div>`;
+  if (C.err) h += `<div class="card"><div style="padding:16px"><p class="errt">${C.err}</p>${C.errSave ? '<div class="link" data-a="saveAnyway">Save anyway</div>' : ''}</div></div>`;
+  if (C.ok) h += `<div class="card"><div style="padding:16px"><b style="font-weight:500;font-size:14px">${C.mode === 'encrypted' ? 'Connected securely' : 'Connected without encryption'}</b><div class="small">${d ? d.name + ' · ESPHome ' + d.ver : ''}</div><div class="small">${d ? entCount(d) : 7} entities</div></div></div>`;
+  if (C.mode !== 'web' && C.mode !== 'web_auth') h += `<div class="obtn" data-a="test">Test connection</div>`;
+  return h + `</div>`;
+}
+function cProbe(save) {
+  const d = C.manual ? devById('garage') : devById(C.dev);
+  if (!C.mode) { C.err = 'Choose a connection type.'; C.errSave = false; return; }
+  if (C.mode === 'encrypted' && !C.key) { C.err = 'Enter the device\'s encryption key.'; C.errSave = false; return; }
+  C.busy = true; C.err = null; C.ok = false;
+  later('c', 1300, () => {
+    C.busy = false;
+    const enc = realEnc(d);
+    if (S.result === 'unreachable') { C.err = 'Could not reach the device. Check that it is powered on and on this network.'; C.errSave = save; return; }
+    if (C.mode === 'encrypted' && S.result === 'wrongkey') { C.err = 'The device rejected the encryption key.'; C.errSave = save; return; }
+    if (C.mode === 'plain' && enc === 'required') { C.err = 'This device requires encryption. Choose Encrypted and enter its key.'; C.errSave = save; return; }
+    if (save) { if (!C.manual) C.added.push(d.id); C.screen = 'discover'; C.dev = null; }
+    else C.ok = true;
+  });
+}
+function cProv() {
+  if (C.screen === 'provwifi' || C.screen === 'provrun') {
+    const st = C.screen === 'provrun' ? (C.provErr ? `<p class="errt">${C.provErr}</p>` : `<div style="display:flex;gap:12px;align-items:center"><div class="spin"></div>${['Connecting to the device…', S.btAuth === 'yes' ? 'Press the button on the device to allow setup…' : 'The device is joining the network…', 'The device is joining the network…'][C.prov] || ''}</div>`) : '';
+    return header('Set up new device', NEWDEV.bt, { nav:'cprov', navLabel:'back' }) + `<div class="body">
+      <p class="small muted">Enter the Wi-Fi network the device should join. The phone cannot read the password of a saved network, and the password is sent only to the device over Bluetooth.</p>
+      ${field('Network name (SSID)', 'HomeWiFi', {})}${field('Password', '••••••••', { type:'text' })}${st}
+      <div class="btn" style="align-self:flex-start;padding:0 22px" data-a="csend">${C.provErr ? 'Try again' : 'Send Wi-Fi settings'}</div></div>`;
+  }
+  const act = C.btScanning ? `<span class="spin"></span><div class="tb" data-a="cbtstop">Stop</div>` : `<div class="ib" data-a="cbt">${ic('refresh')}</div>`;
+  return header('Set up new device', 'Send Wi-Fi settings to a device', { nav:'cancel', navLabel:'back' }) + `<div class="body">
+    <div style="display:flex;align-items:center"><div class="sec" style="flex:1">Bluetooth</div>${act}</div>
+    ${C.btMsg ? `<p class="small errt">${C.btMsg}</p>` : ''}
+    ${C.bt ? `<div class="card"><div class="row" data-a="cpick"><div class="av">${ic('bt')}</div><div class="tx"><b>${NEWDEV.bt}</b><small>${S.btAuth === 'yes' ? 'Needs a button press on the device' : 'Ready for Wi-Fi settings'}</small></div><span class="chev">${ic('chev')}</span></div></div>`
+      : `<p class="muted small">${C.btDone ? 'No devices found. Power the device on near the phone; only devices that offer Wi-Fi setup over Bluetooth (ESPHome improv_ble) are listed.' : 'Search for devices that are waiting for Wi-Fi settings.'}</p>`}
+    <div class="sec gap">QR code</div>
+    <div class="card"><div class="row" data-a="toast:Opens the QR scanner"><div class="av">${ic('qr')}</div><div class="tx"><b>Scan Wi-Fi Easy Connect code</b><small>Join the device to the Wi-Fi network this phone is on</small></div><span class="chev">${ic('chev')}</span></div></div></div>`;
+}
+function renderC() {
+  const s = C.screen;
+  let page, nav = 'add';
+  if (s === 'setup') page = cSetup();
+  else if (s === 'prov' || s === 'provwifi' || s === 'provrun') page = cProv();
+  else if (s === 'devices') { page = devicesPage('c'); nav = 'devices'; }
+  else if (s === 'other') { page = header(C.otherTitle, null) + `<div class="body"><p class="muted small">Not part of this playground.</p></div>`; nav = C.otherTitle.toLowerCase(); }
+  else page = cDiscover();
+  return frame('c', page, nav);
+}
+function actC(a, val) {
+  switch (a) {
+    case 'nav': if (val === 'add') C.screen = 'discover'; else if (val === 'devices') C.screen = 'devices'; else { C.screen = 'other'; C.otherTitle = val === 'dash' ? 'Dashboard' : 'Settings'; } break;
+    case 'refresh': C.err = null; startScanC(); break;
+    case 'stop': clearT('c'); C.scanning = false; C.scanned = true; break;
+    case 'open': C.dev = val; C.manual = false; C.screen = 'setup'; C.mode = null; C.key = ''; C.err = null; C.ok = false; C.all = false; C.adv = false; break;
+    case 'manual': C.manual = true; C.dev = null; C.look = null; C.screen = 'setup'; C.mode = 'encrypted'; C.key = ''; C.err = null; C.ok = false; C.all = false; break;
+    case 'cancel': clearT('c'); C.screen = 'discover'; C.busy = false; break;
+    case 'mode': C.mode = val; C.err = null; C.ok = false; break;
+    case 'all': C.all = true; break;
+    case 'adv': C.adv = !C.adv; break;
+    case 'paste': C.key = SAMPLE_KEY; break;
+    case 'add': cProbe(true); break;
+    case 'test': cProbe(false); break;
+    case 'saveAnyway': if (!C.manual) C.added.push(C.dev); C.screen = 'discover'; C.err = null; break;
+    case 'lookup': C.busy = true; later('c', 1200, () => { C.busy = false; if (S.result === 'unreachable') { C.err = 'Could not reach the device.'; C.errSave = false; } else { C.look = { name:'Garage sensor' }; C.mode = 'encrypted'; C.err = 'This device uses encryption. Enter its key, then add it.'; C.errSave = false; } }); break;
+    case 'prov': C.screen = 'prov'; C.bt = false; C.btDone = false; C.btMsg = null; break;
+    case 'cbt':
+      if (S.btPerm === 'ask' && !C.perm) { C.perm = true; toast('c', 'Android permission dialog, then the scan starts'); }
+      C.btScanning = true; C.bt = false; later('c', 2000, () => { C.bt = true; }); later('c', 8000, () => { C.btScanning = false; C.btDone = true; }); break;
+    case 'cbtstop': clearT('c'); C.btScanning = false; C.btDone = true; break;
+    case 'cpick': clearT('c'); C.btScanning = false; C.screen = 'provwifi'; C.provErr = null; break;
+    case 'cprov': clearT('c'); C.screen = 'prov'; break;
+    case 'csend':
+      C.screen = 'provrun'; C.prov = 0; C.provErr = null;
+      later('c', 1000, () => { C.prov = 1; });
+      if (S.wifiRes === 'wrong') later('c', 3500, () => { C.provErr = 'The device could not connect to the Wi-Fi network.'; });
+      else later('c', 4500, () => { C.screen = 'discover'; startScanC(); toast('c', 'Back on Discover with a scan. Find the new device in the list yourself.'); });
+      break;
+    case 'toast': toast('c', val); return;
+  }
+  render();
+}
+
+/* ---------------- toast inside a phone ---------------- */
+function toast(k, text) {
+  const ph = document.getElementById('ph-' + k); if (!ph) return;
+  const t = document.createElement('div'); t.className = 'snack'; t.innerHTML = `<span>${text}</span>`; ph.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+/* ---------------- flow map (jump to screens) ---------------- */
+const FLOW_P = [
+  ['add', 'Add page'],
+  ['connect:kitchen', 'Connect · encrypted'],
+  ['connect:lamp', 'Connect · not encrypted'],
+  ['connect:garage', 'Connect · unknown'],
+  ['connecting', 'Connecting'],
+  ['finish', 'Name and place'],
+  ['devpage', 'After adding'],
+  ['manual', 'Enter address'],
+  ['prov', 'New device (Bluetooth)'],
+  ['provwifi', 'Wi-Fi form'],
+  ['provrun', 'Setup progress'],
+];
+function jumpP(id) {
+  clearT('p');
+  const [s, dev] = id.split(':');
+  P = { ...freshP(), added: P.added };
+  if (s === 'add') { if (S.scanMode === 'auto') startScanP(); render(); return; }
+  P.revealed = network().length; P.scanDone = true; P.scanning = S.scanMode === 'auto';
+  if (s === 'connect') { P.dev = dev; P.screen = 'connect'; }
+  else if (s === 'connecting') { P.dev = 'kitchen'; P.key = SAMPLE_KEY; P.screen = 'connect'; runConnect(); }
+  else if (s === 'finish') { P.dev = 'kitchen'; P.name = 'Kitchen plug'; P.screen = 'finish'; }
+  else if (s === 'devpage') { P.dev = 'kitchen'; P.name = 'Kitchen plug'; P.screen = 'finish'; completeAdd(); }
+  else if (s === 'prov') { P.screen = 'prov'; if (S.btPerm === 'granted') startBt(); }
+  else if (s === 'provwifi') { P.screen = 'provwifi'; }
+  else if (s === 'provrun') { P.ssid = 'HomeWiFi'; runProv(); }
+  else P.screen = s;
+  render();
+}
+const screenKey = () => {
+  const s = P.screen;
+  if (s === 'connect') return 'connect:' + (P.dev === 'garage' || P.dev === 'new' ? (P.dev === 'new' ? 'lamp' : 'garage') : devById(P.dev)?.enc === 'required' ? 'kitchen' : 'lamp');
+  if (s === 'dash' || s === 'devpage') return 'devpage';
+  return s;
+};
+const screenName = () => (FLOW_P.find(f => f[0] === screenKey()) || [, P.screen])[1];
+
+/* ---------------- render ---------------- */
+function render() {
+  const stage = document.getElementById('stage');
+  const active = document.activeElement?.dataset?.in;
+  const parts = [];
+  if (S.view !== 'proposed') parts.push(`<div class="col"><div class="cap">Current app</div><div id="wrap-c">${renderC()}</div><div class="flow"><button data-cj="discover">Discover</button><button data-cj="setup">Setup form</button><button data-cj="manual">By address</button><button data-cj="prov">Wi-Fi setup</button></div></div>`);
+  if (S.view !== 'current') parts.push(`<div class="col"><div class="cap">Proposed</div><div id="wrap-p">${renderP()}</div><div class="flow">${FLOW_P.map(([id, l]) => `<button data-pj="${id}" class="${screenKey() === id ? 'on' : ''}">${l}</button>`).join('')}</div></div>`);
+  stage.innerHTML = parts.join('');
+  if (active) { const el = stage.querySelector(`[data-in="${active}"]`); if (el) { el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); } }
+  document.getElementById('noteScreen').textContent = screenName();
+  const ta = document.getElementById('note'); if (document.activeElement !== ta) ta.value = notes[screenKey()] || '';
+  renderControls(); renderChanges(); updatePrompt();
+}
+function renderControls() {
+  document.querySelectorAll('.seg[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    el.innerHTML = OPTS[k].map(([v, l]) => `<button class="${S[k] === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('');
+  });
+}
+function changes() {
+  const c = [];
+  c.push(S.scanMode === 'auto' ? 'Searching starts by itself when the page opens and keeps listening while it is open (no Refresh needed); the header says "Searching…" / "Listening".' : 'Search stays a button, but the empty page shows one clear "Search" action instead of a bare refresh icon.');
+  c.push(S.entry === 'tab' ? 'The tab is called "Add" with a plus icon, so it says what it is for.' : S.entry === 'plus' ? 'No Discover tab: adding starts from a + button on Devices; the bottom bar has 3 tabs.' : 'The tab keeps the name "Discover".');
+  c.push(S.rowDetail === 'minimal' ? 'Device rows are short: name, chip and a lock; board and version move to the connect step.' : 'Device rows keep board and version, with encryption on its own line.');
+  if (S.showAdded === 'yes') c.push('Devices already in the app are listed in a folded "Already in the app" group, so a missing device is not a mystery.');
+  c.push('Other ways to add (new device on Wi-Fi, enter an address) are a labelled group with explanations, not two bare buttons at the end of the list.');
+  c.push(`Tapping a device opens a short connect ${S.connectAs === 'sheet' ? 'bottom sheet' : 'page'} that asks only what the advert says is needed: the key for encrypted devices, ${S.plainConfirm === 'warn' ? 'one tap with a warning' : 'a tick-to-confirm'} for unencrypted ones. Connection type, address and port hide under "Connection options".`);
+  c.push('Connect always tests first and shows progress steps; errors stay on that step with a fix (wrong key → key field in red; unreachable → Try again / Add anyway). No separate "Test connection" button.');
+  c.push('A device that does not advertise encryption is tried without a key; if it needs one, the app asks for it instead of failing.');
+  if (S.finish !== 'none') c.push(`After it connects: a success step showing what was found, then ${S.finish === 'full' ? 'name, location chips and "Add to dashboard"' : 'name and location chips'}.`);
+  else c.push('No second step: the device is added as soon as it connects, with its advertised name and no location.');
+  c.push({ device:'After adding, the app opens the new device\'s page.', stay:'After adding, the page stays on the list with an "Added · Open" snackbar, ready for the next device.', dashboard:'After adding, the app shows the dashboard with the new section highlighted.' }[S.after]);
+  c.push('Enter an address is one field (host, optional :port); the app looks the device up and continues into the same connect step.');
+  c.push('Set up a new device starts the Bluetooth search by itself (after a permission explanation), offers "Use this phone\'s network", shows each setup step, and continues straight into adding the device once it is on Wi-Fi.');
+  return c;
+}
+function renderChanges() { document.getElementById('changes').innerHTML = changes().map(t => `<li>${t}</li>`).join(''); }
+
+const LABEL = (k) => (OPTS[k].find(o => o[0] === S[k]) || [])[1];
+function updatePrompt() {
+  const lines = [];
+  lines.push('Redesign the add-device flow (today: Discover tab, DeviceSetupScreen, ProvisionScreen) in ESPHome Controller as prototyped in .claude/playgrounds/discovery-flow.html.');
+  lines.push('');
+  lines.push('Decisions:');
+  const keys = ['entry','scanMode','rowDetail','showAdded','connectAs','plainConfirm','finish','after'];
+  const names = { entry:'Where adding starts', scanMode:'Searching', rowDetail:'Device rows', showAdded:'Devices already in the app', connectAs:'Connect step opens as', plainConfirm:'Unencrypted devices', finish:'After connecting, ask for', after:'After adding, go to' };
+  keys.forEach(k => lines.push(`- ${names[k]}: ${LABEL(k)}${S[k] !== DEFAULTS[k] ? ' (changed from the proposal)' : ''}`));
+  lines.push('');
+  lines.push('Flow to build:');
+  changes().forEach(c => lines.push('- ' + c));
+  const ns = FLOW_P.filter(([id]) => (notes[id] || '').trim());
+  if (ns.length || general.trim()) {
+    lines.push(''); lines.push('My notes:');
+    if (general.trim()) lines.push('- Overall: ' + general.trim());
+    ns.forEach(([id, l]) => lines.push(`- ${l}: ${notes[id].trim()}`));
+  }
+  lines.push('');
+  lines.push('Keep the security rules (no silent plaintext fallback, keys only in SecretStore, web server is an explicit choice), the UI rules in docs/DESIGN_RULES.md and the window rules in AppWindows.kt (AppBottomSheet / FullScreenDialog). Update the unit tests, then check on the phone.');
+  document.getElementById('prompt').textContent = lines.join('\n');
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', e => {
+  const seg = e.target.closest('.seg[data-k] button');
+  if (seg) {
+    const k = seg.parentElement.dataset.k; S[k] = seg.dataset.v;
+    if (['net','scanMode','entry'].includes(k)) { resetPhones(); return; }
+    render(); return;
+  }
+  const pj = e.target.closest('[data-pj]'); if (pj) { jumpP(pj.dataset.pj); return; }
+  const cj = e.target.closest('[data-cj]');
+  if (cj) { clearT('c'); const v = cj.dataset.cj; C = { ...freshC(), added: C.added };
+    if (v === 'setup') { C.revealed = network().length; actC('open', 'kitchen'); return; }
+    if (v === 'manual') { actC('manual'); return; }
+    if (v === 'prov') { actC('prov'); return; }
+    render(); return; }
+  const act = e.target.closest('[data-a]');
+  if (act) {
+    const ph = act.closest('.ph'); if (!ph) return;
+    const raw = act.dataset.a, i = raw.indexOf(':');
+    const [a, v] = i < 0 ? [raw, undefined] : [raw.slice(0, i), raw.slice(i + 1)];
+    (ph.id === 'ph-p' ? actP : actC)(a, v);
+  }
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.in; if (!k) return;
+  const ph = e.target.closest('.ph');
+  if (ph?.id === 'ph-p') {
+    if (k === 'key') { P.key = e.target.value; if (P.keyErr) { P.keyErr = null; render(); } }
+    if (k === 'name') P.name = e.target.value;
+    if (k === 'addr') P.addr = e.target.value;
+    if (k === 'ssid') { const was = !!P.ssid; P.ssid = e.target.value; if (was !== !!P.ssid) render(); }
+    if (k === 'pw') P.pw = e.target.value;
+  } else if (k === 'ckey') C.key = e.target.value;
+});
+document.getElementById('note').addEventListener('input', e => { notes[screenKey()] = e.target.value; updatePrompt(); });
+document.getElementById('general').addEventListener('input', e => { general = e.target.value; updatePrompt(); });
+document.getElementById('copy').addEventListener('click', e => {
+  navigator.clipboard.writeText(document.getElementById('prompt').textContent).then(() => { e.target.textContent = 'Copied!'; setTimeout(() => e.target.textContent = 'Copy prompt', 1400); });
+});
+function resetPhones() {
+  clearT('p'); clearT('c'); P = freshP(); C = freshC();
+  if (S.scanMode === 'auto') startScanP();
+  // The current app runs a silent background scan on start: found devices appear without the spinner.
+  C.revealed = 0; network().forEach((_, i) => later('c', 900 + i * 500, () => { C.revealed = i + 1; }));
+  render();
+}
+document.getElementById('reset').addEventListener('click', resetPhones);
+document.getElementById('presets').innerHTML = Object.keys(PRESETS).map(n => `<button data-preset="${n}">${n}</button>`).join('');
+document.getElementById('presets').addEventListener('click', e => {
+  const n = e.target.dataset.preset; if (!n) return;
+  const keep = { view:S.view, theme:S.theme, net:S.net, result:S.result, btPerm:S.btPerm, btAuth:S.btAuth, wifiRes:S.wifiRes };
+  Object.assign(S, DEFAULTS, PRESETS[n], keep); resetPhones();
+});
+resetPhones();
+</script>
+</body>
+</html>
