@@ -217,22 +217,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
                 }
             }
         }
-        item {
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
-                Row(Modifier.fillMaxWidth().clickable { infoOpen = !infoOpen }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Device information", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ExpandMore, contentDescription = if (infoOpen) "Hide" else "Show", modifier = Modifier.rotate(if (infoOpen) 180f else 0f))
-                }
-                if (infoOpen) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    deviceFacts(device, details, store.areaOf(device, details?.area)?.name).forEach { (label, value) ->
-                        Row {
-                            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
-                            Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.weight(0.6f))
-                        }
-                    }
-                }
-            }
-        }
+        item { DeviceInfoCard(deviceFacts(device, details, store.areaOf(device, details?.area)?.name), infoOpen) { infoOpen = !infoOpen } }
         if (entities.isEmpty()) item { Text(if (session.isConnected) "Waiting for device states…" else "—") }
         entitySection("Controls and sensors", entities.filter { it.category == EntityCategory.NONE }, session, live)
         // Settings › Devices can leave these out of the device page.

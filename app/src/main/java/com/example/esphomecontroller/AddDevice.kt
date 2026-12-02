@@ -18,6 +18,8 @@ data class AddCandidate(
     val followDiscovery: Boolean = !id.startsWith("manual:"),
     /** A read-only connection without a key that already succeeded, so a confirmed unencrypted add need not repeat it. */
     val lookup: ProbeResult.Success? = null,
+    /** What discovery found (TXT records), for the connect page's row and Device information. */
+    val discovered: DiscoveredDevice? = null,
 ) {
     /** The connection type to start with; null when the app has to find out by connecting. */
     val initialMode: String? get() = when {
@@ -28,7 +30,7 @@ data class AddCandidate(
     companion object {
         fun from(d: DiscoveredDevice): AddCandidate {
             val (host, port) = splitAddress(d.address)
-            return AddCandidate(d.serviceName, d.displayName, host, port.toIntOrNull() ?: NATIVE_PORT, d.encryption, d.summary.ifBlank { null })
+            return AddCandidate(d.serviceName, d.displayName, host, port.toIntOrNull() ?: NATIVE_PORT, d.encryption, d.summary.ifBlank { null }, discovered = d)
         }
     }
 }
@@ -46,6 +48,37 @@ fun discoveredRowSummary(d: DiscoveredDevice): String = listOfNotNull(
         EncryptionAdvert.UNKNOWN -> null
     },
 ).joinToString(" · ")
+
+/** The connect page's device row, the same as its row under "Found on this network"; a typed address shows what a lookup learned. */
+fun candidateRowSummary(c: AddCandidate): String = c.discovered?.let(::discoveredRowSummary)?.ifBlank { null }
+    ?: listOfNotNull(c.lookup?.info?.model?.ifBlank { null }, if (c.lookup != null && !c.lookup.encrypted) "Not encrypted" else null).joinToString(" · ").ifBlank { joinAddress(c.host, c.port) }
+
+/**
+ * Device information for the connect page, like the device page's: the device's own names, address, what it says about
+ * encryption, and what discovery or a lookup reported (platform, board, model, ESPHome version, project, area).
+ * Empty values are left out. No MAC address is shown.
+ */
+fun candidateFacts(c: AddCandidate): List<Pair<String, String>> {
+    val d = c.discovered
+    val info = c.lookup?.info
+    return listOf(
+        "ESPHome name" to (info?.name ?: d?.serviceName?.takeUnless { c.id.startsWith("manual:") }),
+        "Friendly name" to (info?.friendlyName ?: d?.friendlyName),
+        "Address" to joinAddress(c.host, c.port),
+        "Security" to when (c.advert) {
+            EncryptionAdvert.REQUIRED -> "Encrypted"
+            EncryptionAdvert.AVAILABLE -> "Not encrypted, can be enabled"
+            EncryptionAdvert.NONE -> "Not encrypted"
+            EncryptionAdvert.UNKNOWN -> if (c.lookup != null) "Not encrypted" else null
+        },
+        "Platform" to d?.platform,
+        "Board" to d?.board,
+        "Model" to info?.model,
+        "ESPHome" to (info?.esphomeVersion?.ifBlank { null } ?: d?.version),
+        "Project" to d?.project,
+        "ESPHome area" to info?.area,
+    ).mapNotNull { (k, v) -> v?.trim()?.takeIf { it.isNotEmpty() }?.let { k to it } }
+}
 
 /**
  * Reads what the user typed as an address: "host", "host:port", "[v6]", "[v6]:port" or a bare IPv6 address.

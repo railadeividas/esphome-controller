@@ -38,6 +38,24 @@ class AddDeviceTest {
         assertEquals(false, manual.followDiscovery); assertEquals("plain", manual.initialMode)
     }
 
+    @Test fun connectPageRowAndDeviceInformation() {
+        val d = DiscoveredDevice("kitchen-plug", "kitchen-plug.local:6053", "Kitchen plug", "2026.11.0", "ESP32", "esp32dev", project = "acme.plug", encryption = EncryptionAdvert.REQUIRED, mac = "aabbccddeeff")
+        val c = AddCandidate.from(d)
+        // The same row as under "Found on this network".
+        assertEquals(discoveredRowSummary(d), candidateRowSummary(c))
+        val facts = candidateFacts(c).toMap()
+        assertEquals("kitchen-plug", facts["ESPHome name"]); assertEquals("Kitchen plug", facts["Friendly name"])
+        assertEquals("kitchen-plug.local:6053", facts["Address"]); assertEquals("Encrypted", facts["Security"])
+        assertEquals("esp32dev", facts["Board"]); assertEquals("2026.11.0", facts["ESPHome"]); assertEquals("acme.plug", facts["Project"])
+        // Never the MAC address; nothing empty.
+        assertTrue(candidateFacts(c).none { it.second.contains("aabbcc") || it.second.isBlank() })
+        // A typed address shows what its lookup learned, not a made-up name.
+        val manual = AddCandidate("manual:1", "plug", "192.0.2.5", 6053, EncryptionAdvert.UNKNOWN, lookup = ProbeResult.Success(info, false))
+        assertEquals("esp32dev · Not encrypted", candidateRowSummary(manual))
+        assertEquals("plug", candidateFacts(manual).toMap()["ESPHome name"]); assertEquals("Not encrypted", candidateFacts(manual).toMap()["Security"])
+        assertEquals("192.0.2.5:6053", candidateRowSummary(AddCandidate("manual:2", "x", "192.0.2.5", 6053, EncryptionAdvert.UNKNOWN)))
+    }
+
     @Test fun neverAddsUnencryptedWithoutAsking() {
         val plain = ProbeResult.Success(info, encrypted = false)
         // Connecting to find out: a device that accepted a plain connection goes back to the confirmation.

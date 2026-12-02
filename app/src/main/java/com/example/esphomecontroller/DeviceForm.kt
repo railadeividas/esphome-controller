@@ -1,5 +1,6 @@
 package com.example.esphomecontroller
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -7,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Place
@@ -17,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,6 +35,23 @@ import androidx.compose.ui.unit.dp
 /** Row icon colours of the device forms (DESIGN_RULES §2: they reuse the Settings category colours). */
 val PlaceIconColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
 val ConnectionIconColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
+
+/** The collapsible "Device information" card of label and value rows, used on the device page and in Add device. */
+@Composable
+fun DeviceInfoCard(facts: List<Pair<String, String>>, open: Boolean, onToggle: () -> Unit) = AppCard {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Device information", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.ExpandMore, contentDescription = if (open) "Hide" else "Show", modifier = Modifier.rotate(if (open) 180f else 0f))
+    }
+    if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        facts.forEach { (label, value) ->
+            Row {
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
+                Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.weight(0.6f))
+            }
+        }
+    }
+}
 
 /** Keys of the picker items that are not areas or locations. */
 private const val SAME_AS_DEVICE = "__same"
@@ -93,10 +114,12 @@ fun PickerSheet(
             rows(top); rows(items); rows(bottom)
         }
         HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-        TextButton(onClick = { onNew(if (searching) query.trim() else "") }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        // The search text is offered as the new name only when no item already has exactly that name.
+        val offered = query.trim().takeIf { searching && items.none { Areas.normalize(it.title) == Areas.normalize(query) } }
+        TextButton(onClick = { onNew(offered.orEmpty()) }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(if (searching) "$newLabel “${query.trim()}”" else newLabel)
+            Text(if (offered != null) "$newLabel “$offered”" else newLabel)
         }
     }
 }
@@ -181,11 +204,11 @@ fun PlaceCard(
 fun ConnectionTypeRow(title: String, summary: String, encrypted: Boolean, onClick: () -> Unit) =
     AppListRow(title, summary, leading = { CircleIcon(if (encrypted) Icons.Default.Lock else Icons.Default.LockOpen, ConnectionIconColor) }, onClick = onClick, chevron = true)
 
-/** A radio list of connection types: [options] are (key, label, description), in the order shown. */
+/** A radio list dialog: [options] are (key, label, description or null), in the order shown; picking one closes it. */
 @Composable
-fun ConnectionTypeDialog(options: List<Triple<String, String, String>>, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) = AlertDialog(
+fun RadioListDialog(title: String, options: List<Triple<String, String, String?>>, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Connection type") },
+    title = { Text(title) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) { // insets: inside an AlertDialog
             options.forEach { (key, label, description) -> RadioRow(selected == key, label, description, horizontal = 0.dp) { onPick(key) } }
@@ -194,6 +217,11 @@ fun ConnectionTypeDialog(options: List<Triple<String, String, String>>, selected
     confirmButton = {},
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 )
+
+/** A radio list of connection types: [options] are (key, label, description), in the order shown. */
+@Composable
+fun ConnectionTypeDialog(options: List<Triple<String, String, String>>, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) =
+    RadioListDialog("Connection type", options, selected, onPick, onDismiss)
 
 /**
  * The Address card. With [follow] non-null it starts with the "Follow the device's address" switch, which disables

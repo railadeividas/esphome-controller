@@ -248,10 +248,12 @@ private sealed interface ConnectState {
  */
 @Composable
 fun ConnectDeviceScreen(
-    candidate: AddCandidate, store: LocationStore, dashboardName: String, secrets: SecretStore,
+    candidate: AddCandidate, store: LocationStore,
+    /** (id, name) of every dashboard, and the default one, for the Dashboard choice. */
+    dashboards: List<Pair<String, String>>, defaultDashboard: String, secrets: SecretStore,
     /** The area another device's ESPHome config reports, for the suggested areas. */
     espAreaOf: (String) -> String?,
-    onBack: () -> Unit, onAdd: (device: LocationStore.Device, addToDashboard: Boolean) -> Unit,
+    onBack: () -> Unit, onAdd: (device: LocationStore.Device, dashboardId: String?) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val scope = rememberCoroutineScope()
@@ -271,6 +273,11 @@ fun ConnectDeviceScreen(
     var password by remember(candidate) { mutableStateOf("") }
     var allowUntested by remember(candidate) { mutableStateOf(false) }
     var state by remember(candidate) { mutableStateOf<ConnectState>(ConnectState.Input) }
+    // Test connection: a successful test of exactly these settings lets Connect go straight to step 2.
+    var testing by remember(candidate) { mutableStateOf(false) }
+    var infoOpen by remember(candidate) { mutableStateOf(false) }
+    var tested by remember(candidate) { mutableStateOf<Pair<String, ProbeResult.Success>?>(null) }
+    var testProblem by remember(candidate) { mutableStateOf<Pair<String, String>?>(null) }
     val web = mode == "web"
     val encryptedTooOld = mode == "encrypted" && Build.VERSION.SDK_INT < 33
 
@@ -290,10 +297,37 @@ fun ConnectDeviceScreen(
         else -> null
     }
 
+    /** What a test result belongs to: the settings it was made with. */
+    fun settingsKey() = listOf(mode, host, port, key).joinToString("|")
+
+    fun test() {
+        // A test that cannot start says why under its own row, not in a card further up.
+        missing()?.let { if (mode == "encrypted" && endpoint() != null) keyError = it else testProblem = settingsKey() to it; return }
+        val e = endpoint()!!
+        val probeKey = if (mode == "encrypted") decodeNoiseKey(key) else null
+        val tried = mode
+        val forSettings = settingsKey()
+        keyError = null; testing = true; testProblem = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { probeNative(e.host, e.port, probeKey, connectTimeoutMs = store.connection.connectTimeoutMs) }
+            testing = false
+            when (val step = afterProbe(tried, result)) {
+                is ProbeStep.Connected -> tested = forSettings to step.result
+                is ProbeStep.Ask -> {
+                    if (step.mode != mode) pick(step.mode)
+                    keyError = step.keyError; note = step.note; step.lookup?.let { lookup = it }
+                }
+                is ProbeStep.Unreachable -> testProblem = forSettings to step.message
+                is ProbeStep.Failed -> testProblem = forSettings to step.message
+            }
+        }
+    }
+
     fun connect() {
         missing()?.let { if (mode == "encrypted") keyError = it else note = it; return }
         val e = endpoint()!!
         keyError = null
+        tested?.takeIf { it.first == settingsKey() }?.let { state = ConnectState.Done(it.second); return }
         // The web server has no handshake to test here; its first session reports problems on the device page.
         if (web) { state = ConnectState.Done(null, "Web server connections are checked when the device connects."); return }
         // A lookup without a key already proved the unencrypted connection works.
@@ -332,7 +366,7 @@ fun ConnectDeviceScreen(
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
         if (done != null) {
-            FinishStep(candidate, done, mode ?: "plain", store, dashboardName, espAreaOf) { name, locationId, areaChoice, toDashboard ->
+            FinishStep(candidate, done, mode ?: "plain", store, dashboards, defaultDashboard, espAreaOf) { name, locationId, areaChoice, dashboardId ->
                 val e = endpoint() ?: return@FinishStep
                 val finalMode = if (web) (if (username.isNotBlank()) "web_auth" else "web") else mode ?: "plain"
                 try {
@@ -343,15 +377,17 @@ fun ConnectDeviceScreen(
                     }
                 } catch (_: Exception) { note = "Could not store the credentials securely. Try again."; state = ConnectState.Input; return@FinishStep }
                 key = ""; password = ""
-                onAdd(LocationStore.Device(candidate.id, name, joinAddress(e.host, e.port), finalMode, follow && candidate.followDiscovery, locationId, areaChoice), toDashboard)
+                onAdd(LocationStore.Device(candidate.id, name, joinAddress(e.host, e.port), finalMode, follow && candidate.followDiscovery, locationId, areaChoice), dashboardId)
             }
             return@Column
         }
 
-        // The device being added.
+        // The device being added: the same row as under "Found on this network", then what is known about it.
+        val shown = candidate.copy(lookup = lookup)
         AppCard {
-            AppListRow(candidate.name, candidate.details ?: joinAddress(host, port.toIntOrNull() ?: candidate.port), leading = { CircleIcon(Icons.Default.Memory, LocalAppColors.current.settingsIcons[2]) })
+            AppListRow(candidate.name, candidateRowSummary(shown), leading = { CircleIcon(Icons.Default.Memory, MaterialTheme.colorScheme.primary) }) { EncryptionIcon(candidate.advert) }
         }
+        DeviceInfoCard(candidateFacts(shown), infoOpen) { infoOpen = !infoOpen }
 
         when (val s = state) {
             is ConnectState.Working, is ConnectState.Problem -> {
@@ -407,13 +443,32 @@ fun ConnectDeviceScreen(
             }
             if (mode == "plain" || web) {
                 RowDivider()
-                AppListRow(
-                    "I understand, connect without encryption",
-                    if (web) "Plain HTTP: others on this Wi-Fi can see and control the device, and see the password if you use one."
+                UnencryptedConfirmation(
+                    if (web) "The web server uses plain HTTP. Others on this Wi-Fi can see and control the device, and see the password if you use one."
                     else "Others on this Wi-Fi can see and control this device." + if (candidate.advert == EncryptionAdvert.AVAILABLE) " You can add an encryption key to its configuration later." else "",
-                    leading = { CircleIcon(Icons.Default.LockOpen, ConnectionIconColor) },
-                    onClick = { confirmed = !confirmed; if (confirmed && note?.startsWith("Tick") == true) note = null },
-                ) { Checkbox(checked = confirmed, onCheckedChange = { confirmed = it; if (it && note?.startsWith("Tick") == true) note = null }) }
+                    confirmed,
+                ) {
+                    confirmed = it
+                    if (it && note?.startsWith("Tick") == true) note = null
+                    if (it && testProblem?.second?.startsWith("Tick") == true) testProblem = null
+                }
+            }
+            if (!web) {
+                RowDivider()
+                val current = settingsKey()
+                val ok = tested?.takeIf { it.first == current }?.second
+                val problem = testProblem?.takeIf { it.first == current }?.second
+                AppListRow(
+                    "Test connection",
+                    when {
+                        testing -> "Connecting to the device…"
+                        ok != null -> (if (ok.encrypted) "Connected securely" else "Connected without encryption") + " · ${ok.info.entityCount} controls and sensors"
+                        problem != null -> problem
+                        else -> "Connects once without adding the device"
+                    },
+                    leading = { CircleIcon(Icons.Default.NetworkCheck, ConnectionIconColor) },
+                    onClick = if (!testing && !encryptedTooOld) ::test else null, summaryIsError = problem != null && !testing && ok == null,
+                ) { if (testing) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), strokeWidth = 2.dp) }
             }
         }
 
@@ -432,6 +487,23 @@ fun ConnectDeviceScreen(
     if (choosingType) ConnectionTypeDialog(CONNECT_MODES, selected = mode, onPick = { pick(it); choosingType = false }, onDismiss = { choosingType = false })
 }
 
+/** The explanation and the tick every unencrypted connection needs before it is used, inside the Connection card. */
+@Composable
+private fun UnencryptedConfirmation(text: String, confirmed: Boolean, onConfirm: (Boolean) -> Unit) =
+    Column(Modifier.padding(start = CardPadding, end = CardPadding, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(GroupGap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(Icons.Default.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                Text("Not encrypted", style = MaterialTheme.typography.titleSmall)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.fillMaxWidth().clickable { onConfirm(!confirmed) }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = confirmed, onCheckedChange = onConfirm)
+            Text("I understand, connect without encryption", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+
 @Composable
 private fun NoteRow(icon: ImageVector, text: String) = AppCard {
     Row(Modifier.padding(CardPadding), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -440,11 +512,15 @@ private fun NoteRow(icon: ImageVector, text: String) = AppCard {
     }
 }
 
+/** The Dashboard choice's "Don't add" key. */
+private const val NO_DASHBOARD = "__none"
+
 /** Step 2: what was found, then the name, the place (location and area) and the dashboard, as cards like Edit device. */
 @Composable
 private fun FinishStep(
-    candidate: AddCandidate, done: ConnectState.Done, mode: String, store: LocationStore, dashboardName: String, espAreaOf: (String) -> String?,
-    onAdd: (name: String, locationId: String?, areaChoice: String?, addToDashboard: Boolean) -> Unit,
+    candidate: AddCandidate, done: ConnectState.Done, mode: String, store: LocationStore,
+    dashboards: List<Pair<String, String>>, defaultDashboard: String, espAreaOf: (String) -> String?,
+    onAdd: (name: String, locationId: String?, areaChoice: String?, dashboardId: String?) -> Unit,
 ) {
     val result = done.result
     // The area its ESPHome config reports; null when it was added without a test (known once it connects).
@@ -452,7 +528,9 @@ private fun FinishStep(
     var name by remember(candidate) { mutableStateOf(result?.info?.displayName?.ifBlank { null } ?: candidate.name) }
     var locationId by remember(candidate) { mutableStateOf<String?>(null) }
     var areaChoice by remember(candidate) { mutableStateOf<String?>(null) }
-    var toDashboard by remember(candidate) { mutableStateOf(store.deviceUi.addToDashboard) }
+    // Settings › Devices › Add to the default dashboard says where the choice starts; null = not on any dashboard.
+    var dashboardId by remember(candidate) { mutableStateOf(defaultDashboard.takeIf { store.deviceUi.addToDashboard && dashboards.any { it.first == defaultDashboard } }) }
+    var choosingDashboard by remember { mutableStateOf(false) }
     val palette = LocalAppColors.current
 
     AppCard {
@@ -485,11 +563,18 @@ private fun FinishStep(
 
     PageSectionTitle("Dashboard", Modifier.padding(top = GroupGap))
     AppCard {
-        AppListRow("Add to “$dashboardName”", "As a new section with its main controls", leading = { CircleIcon(Icons.Default.Dashboard, palette.settingsIcons[0]) },
-            onClick = { toDashboard = !toDashboard }) { Switch(checked = toDashboard, onCheckedChange = { toDashboard = it }, modifier = Modifier.padding(end = 8.dp)) }
+        val chosen = dashboards.firstOrNull { it.first == dashboardId }?.second
+        AppListRow(chosen?.let { "Add to “$it”" } ?: "Don't add to a dashboard", if (chosen != null) "As a new section with its main controls" else "You can add its controls to a dashboard later",
+            leading = { CircleIcon(Icons.Default.Dashboard, palette.settingsIcons[0]) }, onClick = { choosingDashboard = true }, chevron = true)
     }
 
-    Button(onClick = { onAdd(name.trim().ifBlank { candidate.name }, locationId, areaChoice, toDashboard) }, modifier = Modifier.fillMaxWidth().padding(top = GroupGap)) { Text("Add device") }
+    Button(onClick = { onAdd(name.trim().ifBlank { candidate.name }, locationId, areaChoice, dashboardId) }, modifier = Modifier.fillMaxWidth().padding(top = GroupGap)) { Text("Add device") }
+
+    if (choosingDashboard) RadioListDialog(
+        "Add to dashboard",
+        listOf(Triple(NO_DASHBOARD, "Don't add", null)) + dashboards.map { (id, n) -> Triple(id, n, "Default".takeIf { id == defaultDashboard }) },
+        selected = dashboardId ?: NO_DASHBOARD, onPick = { dashboardId = it.takeIf { k -> k != NO_DASHBOARD }; choosingDashboard = false }, onDismiss = { choosingDashboard = false },
+    )
 }
 
 /**

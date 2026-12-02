@@ -107,12 +107,12 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    /** Saves a device from the add flow, optionally as a new section on the default dashboard, then follows Settings › Devices › After adding. */
-    fun added(device: LocationStore.Device, toDashboard: Boolean) {
+    /** Saves a device from the add flow, optionally as a new section on the chosen dashboard, then follows Settings › Devices › After adding. */
+    fun added(device: LocationStore.Device, dashboardId: String?) {
         store.putDevice(device)
         manager.sync(store.devices, active); manager.reconnect(device.id)
         // The section is filled with the device's main controls once they are known (DashboardStore.fillPending).
-        if (toDashboard) dashboards.addSection(dashboards.defaultId, Section(type = SectionType.TILES, title = device.name, pendingDeviceId = device.id))
+        if (dashboardId != null) dashboards.addSection(dashboardId, Section(type = SectionType.TILES, title = device.name, pendingDeviceId = device.id))
         if (store.deviceUi.afterAdding == AfterAdding.DEVICE) { adding = null; selectedDevice = device.id; return }
         adding = AddStep.List
         scope.launch {
@@ -192,7 +192,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                     if (setup == null && add != null) when (add) {
                         AddStep.List -> AddDeviceScreen(store, discovered, scan, onBack = { adding = null }, onPick = ::pick,
                             onManual = { adding = AddStep.Manual }, onProvision = { adding = AddStep.Provision }, onOpenDevice = { adding = null; selectedDevice = it })
-                        is AddStep.Connect -> ConnectDeviceScreen(add.candidate, store, dashboards.dashboards.firstOrNull { it.id == dashboards.defaultId }?.name ?: "Dashboard",
+                        is AddStep.Connect -> ConnectDeviceScreen(add.candidate, store, dashboards.dashboards.map { it.id to it.name }, dashboards.defaultId,
                             manager.secrets, espAreaOf = { manager.details(it)?.area }, onBack = { adding = AddStep.List }, onAdd = ::added)
                         AddStep.Manual -> ManualAddressScreen(store, onBack = { adding = AddStep.List }, onFound = { adding = AddStep.Connect(it) }, onOpenDevice = { adding = null; selectedDevice = it })
                         AddStep.Provision -> ProvisionScreen(discovered, scan, onBack = { adding = AddStep.List },

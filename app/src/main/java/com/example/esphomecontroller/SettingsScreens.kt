@@ -439,7 +439,7 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
             SettingsGroup {
                 DeviceToggle(Icons.Default.Devices, "Show devices already in the app", "List them under the found devices in Add device", d.showAddedInSearch) { set(d.copy(showAddedInSearch = it)) }
                 SettingsDivider()
-                DeviceToggle(Icons.Default.Dashboard, "Add to the default dashboard", "Where the switch starts when you add a device", d.addToDashboard) { set(d.copy(addToDashboard = it)) }
+                DeviceToggle(Icons.Default.Dashboard, "Add to the default dashboard", "Add device starts on the default dashboard; when off it starts on Don't add", d.addToDashboard) { set(d.copy(addToDashboard = it)) }
                 SettingsDivider()
                 SettingsRow(Icons.Default.Done, DevicesColor, "After adding a device", d.afterAdding.label, onClick = { choosing = "after" }, chevron = true)
             }
