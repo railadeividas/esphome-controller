@@ -236,7 +236,7 @@ private sealed interface ConnectState {
     data class Working(val stage: ProbeStage?) : ConnectState
     data class Problem(val message: String, val unreachable: Boolean, val stage: ProbeStage?) : ConnectState
     /** Ready to name and place the device; [result] is null when it was added without a test (web server or Add anyway). */
-    data class Done(val result: ProbeResult.Success?, val untestedNote: String? = null) : ConnectState
+    data class Done(val result: ProbeResult.Success?) : ConnectState
 }
 
 /**
@@ -275,7 +275,7 @@ fun ConnectDeviceScreen(
     var state by remember(candidate) { mutableStateOf<ConnectState>(ConnectState.Input) }
     // Test connection: a successful test of exactly these settings lets Connect go straight to step 2.
     var testing by remember(candidate) { mutableStateOf(false) }
-    var infoOpen by remember(candidate) { mutableStateOf(false) }
+    var infoOpen by remember(candidate) { mutableStateOf(true) }
     var tested by remember(candidate) { mutableStateOf<Pair<String, ProbeResult.Success>?>(null) }
     var testProblem by remember(candidate) { mutableStateOf<Pair<String, String>?>(null) }
     val web = mode == "web"
@@ -329,7 +329,7 @@ fun ConnectDeviceScreen(
         keyError = null
         tested?.takeIf { it.first == settingsKey() }?.let { state = ConnectState.Done(it.second); return }
         // The web server has no handshake to test here; its first session reports problems on the device page.
-        if (web) { state = ConnectState.Done(null, "Web server connections are checked when the device connects."); return }
+        if (web) { state = ConnectState.Done(null); return }
         // A lookup without a key already proved the unencrypted connection works.
         lookup?.takeIf { mode == "plain" && host == candidate.host && port == candidate.port.toString() }?.let { state = ConnectState.Done(it); return }
         val probeKey = if (mode == "encrypted") decodeNoiseKey(key) else null
@@ -355,7 +355,7 @@ fun ConnectDeviceScreen(
 
     fun addUntested() {
         missing()?.let { if (mode == "encrypted") keyError = it else note = it; return }
-        state = ConnectState.Done(null, "Not tested: the app connects when the device is online.")
+        state = ConnectState.Done(null)
     }
 
     val done = state as? ConnectState.Done
@@ -531,27 +531,14 @@ private fun FinishStep(
     // Settings › Devices › Add to the default dashboard says where the choice starts; null = not on any dashboard.
     var dashboardId by remember(candidate) { mutableStateOf(defaultDashboard.takeIf { store.deviceUi.addToDashboard && dashboards.any { it.first == defaultDashboard } }) }
     var choosingDashboard by remember { mutableStateOf(false) }
+    var kindsOpen by remember(candidate) { mutableStateOf(true) }
     val palette = LocalAppColors.current
 
     AppCard {
-        val summary = if (result != null) listOfNotNull(
-            "${result.info.entityCount} controls and sensors",
-            result.info.esphomeVersion.takeIf { it.isNotBlank() }?.let { "ESPHome $it" },
-        ).joinToString(" · ") + (entityKindsSummary(result.info.kinds).takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
-        else done.untestedNote.orEmpty()
-        AppListRow(
-            when {
-                result == null -> if (mode == "web") "Web server" else candidate.name
-                result.encrypted -> "Connected securely"
-                else -> "Connected, not encrypted"
-            },
-            summary,
-            leading = { if (result != null) CircleIcon(Icons.Default.CheckCircle, palette.online) else CircleIcon(Icons.Default.Memory, palette.settingsIcons[2]) },
-        )
-    }
-
-    AppCard {
         OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(CardPadding))
+    }
+    result?.let { entityKindsList(it.info.kinds) }?.takeIf { it.isNotEmpty() }?.let { kinds ->
+        DeviceInfoCard(kinds, kindsOpen, title = "This device has") { kindsOpen = !kindsOpen }
     }
 
     PageSectionTitle("Place", Modifier.padding(top = GroupGap))

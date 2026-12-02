@@ -151,7 +151,11 @@ fun existingDevice(devices: List<LocationStore.Device>, endpoint: Endpoint?, nod
 }
 
 /** "2 lights · 1 switch · 6 sensors" from a probe's entity kinds, in a fixed order; empty when none. */
-fun entityKindsSummary(kinds: Map<String, Int>): String {
+fun entityKindsSummary(kinds: Map<String, Int>): String =
+    entityKindsList(kinds).joinToString(" · ") { (label, n) -> "$n ${label.replaceFirstChar { it.lowercase() }}" }
+
+/** What a device has, one row per kind with its count, in a fixed order with anything unsupported last as "Other". */
+fun entityKindsList(kinds: Map<String, Int>): List<Pair<String, String>> {
     val names = linkedMapOf(
         "light" to ("light" to "lights"), "switch" to ("switch" to "switches"), "fan" to ("fan" to "fans"),
         "cover" to ("cover" to "covers"), "valve" to ("valve" to "valves"), "lock" to ("lock" to "locks"),
@@ -159,9 +163,9 @@ fun entityKindsSummary(kinds: Map<String, Int>): String {
         "button" to ("button" to "buttons"), "sensor" to ("sensor" to "sensors"),
         "binary_sensor" to ("binary sensor" to "binary sensors"), "text_sensor" to ("text sensor" to "text sensors"),
     )
-    val known = names.mapNotNull { (id, label) -> kinds[id]?.takeIf { it > 0 }?.let { n -> "$n ${if (n == 1) label.first else label.second}" } }
+    val known = names.mapNotNull { (id, label) -> kinds[id]?.takeIf { it > 0 }?.let { n -> (if (n == 1) label.first else label.second).replaceFirstChar { it.uppercase() } to "$n" } }
     val other = kinds.filterKeys { it !in names }.values.sum()
-    return (known + listOfNotNull(other.takeIf { it > 0 }?.let { "$it other" })).joinToString(" · ")
+    return known + listOfNotNull(other.takeIf { it > 0 }?.let { "Other" to "$it" })
 }
 
 /**

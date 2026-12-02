@@ -38,9 +38,9 @@ val ConnectionIconColor: Color @Composable get() = LocalAppColors.current.settin
 
 /** The collapsible "Device information" card of label and value rows, used on the device page and in Add device. */
 @Composable
-fun DeviceInfoCard(facts: List<Pair<String, String>>, open: Boolean, onToggle: () -> Unit) = AppCard {
+fun DeviceInfoCard(facts: List<Pair<String, String>>, open: Boolean, title: String = "Device information", onToggle: () -> Unit) = AppCard {
     Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Device information", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         Icon(Icons.Default.ExpandMore, contentDescription = if (open) "Hide" else "Show", modifier = Modifier.rotate(if (open) 180f else 0f))
     }
     if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -87,6 +87,7 @@ class AddDeviceTest {
         assertEquals("2 lights · 1 switch · 6 sensors · 1 binary sensor", entityKindsSummary(mapOf("sensor" to 6, "light" to 2, "switch" to 1, "binary_sensor" to 1)))
         assertEquals("1 button · 3 other", entityKindsSummary(mapOf("button" to 1, "unsupported" to 2, "media_player" to 1)))
         assertEquals("", entityKindsSummary(emptyMap()))
+        assertEquals(listOf("Light" to "1", "Switches" to "3", "Other" to "2"), entityKindsList(mapOf("switch" to 3, "light" to 1, "media_player" to 2)))
     }
 
     @Test fun findsTheDeviceThatWasJustProvisioned() {
