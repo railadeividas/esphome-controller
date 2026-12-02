@@ -41,7 +41,7 @@ import java.util.Date
  */
 @Composable
 fun SensorChartPanel(entity: Entity, platform: Platform.Sensor, settings: ChartSettings) {
-    val history = remember(entity.stableId) { SensorHistory() }
+    val history = remember(entity.stableId) { SensorHistory(settings.historyPoints) }
     var version by remember { mutableIntStateOf(0) }
     val now = rememberNow()
     LaunchedEffect(entity.stableId, entity.state) {
@@ -92,7 +92,7 @@ fun SensorChartPanel(entity: Entity, platform: Platform.Sensor, settings: ChartS
  */
 @Composable
 fun BinaryTimelinePanel(entity: Entity, settings: ChartSettings) {
-    val history = remember(entity.stableId) { SensorHistory() }
+    val history = remember(entity.stableId) { SensorHistory(settings.historyPoints) }
     var version by remember { mutableIntStateOf(0) }
     val now = rememberNow()
     LaunchedEffect(entity.stableId, entity.state) {

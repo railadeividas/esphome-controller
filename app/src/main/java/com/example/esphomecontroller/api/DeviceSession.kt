@@ -53,14 +53,15 @@ internal class FailedCommand {
     }
 }
 
+/** Default log lines kept per connection (Settings › Logs › Buffer size). */
 const val MAX_LOG_LINES = 1000
 
-fun <T> appendLog(logs: List<T>, line: T): List<T> = if (logs.size < MAX_LOG_LINES) logs + line else logs.subList(logs.size - MAX_LOG_LINES + 1, logs.size) + line
+fun <T> appendLog(logs: List<T>, line: T, max: Int = MAX_LOG_LINES): List<T> = if (logs.size < max) logs + line else logs.subList(logs.size - max + 1, logs.size) + line
 
 val ControlSession?.isConnected: Boolean get() = this?.connection is ConnectionState.Connected
 
 /** Native API session over plaintext or Noise framing. Encryption is never downgraded. */
-class DeviceSession(private val host: String, private val port: Int, private val key: ByteArray?, private val timeouts: Timeouts = Timeouts()) : ControlSession {
+class DeviceSession(private val host: String, private val port: Int, private val key: ByteArray?, private val timeouts: Timeouts = Timeouts(), private val maxLogLines: Int = MAX_LOG_LINES) : ControlSession {
     override var connection by mutableStateOf<ConnectionState>(ConnectionState.Connecting); private set
     override var entities by mutableStateOf<List<Entity>>(emptyList()); private set
     override var details by mutableStateOf<DeviceDetails?>(null); private set
@@ -113,9 +114,9 @@ class DeviceSession(private val host: String, private val port: Int, private val
                     NativeEvent.EntitiesDone -> { send(MessageType.SUBSCRIBE_STATES_REQUEST, byteArrayOf()); publish { entitiesComplete = true } }
                     is NativeEvent.StateChanged -> publish {
                         entities = applyState(entities, event)
-                        if (logsWanted) entities.firstOrNull { it.webId == null && it.key == event.key && it.deviceId == event.deviceId }?.let { logs = appendLog(logs, stateLogLine(it)) }
+                        if (logsWanted) entities.firstOrNull { it.webId == null && it.key == event.key && it.deviceId == event.deviceId }?.let { logs = appendLog(logs, stateLogLine(it), maxLogLines) }
                     }
-                    is NativeEvent.Log -> if (logsWanted) { val line = parseLogLine(event.text, levelHint = event.level); publish { logs = appendLog(logs, line) } }
+                    is NativeEvent.Log -> if (logsWanted) { val line = parseLogLine(event.text, levelHint = event.level); publish { logs = appendLog(logs, line, maxLogLines) } }
                     NativeEvent.Ignored -> Unit
                 }
             }

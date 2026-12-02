@@ -29,6 +29,7 @@ object EntityCodec {
         val o = JSONObject().put("key", e.key).put("deviceId", e.deviceId).put("name", e.name).put("category", e.category.name)
             .put("deviceClass", e.deviceClass).put("icon", e.icon)
         e.webId?.let { o.put("webId", it) }
+        if (e.hiddenByDefault) o.put("hidden", true)
         val p = JSONObject().put("type", e.platform.id.substringBefore(':'))
         when (val pl = e.platform) {
             is Platform.Light -> { p.put("brightness", pl.supportsBrightness).put("rgb", pl.supportsRgb).put("effects", strings(pl.effects)); pl.minMireds?.let { p.put("minMireds", it.toDouble()) }; pl.maxMireds?.let { p.put("maxMireds", it.toDouble()) } }
@@ -76,6 +77,7 @@ object EntityCodec {
             EntityCategory.entries.firstOrNull { it.name == o.optString("category") } ?: EntityCategory.NONE,
             webId = if (o.has("webId")) o.getString("webId") else null,
             deviceClass = o.optString("deviceClass"), icon = o.optString("icon"),
+            hiddenByDefault = o.optBoolean("hidden", false),
         )
     }
 }

@@ -36,7 +36,7 @@ class LocationStore(private val prefs: SharedPreferences) {
 
     val location: Location get() = locations.first { it.id == selected }
 
-    /** Text labels under the bottom navigation icons (icons only by default). */
+    /** Text labels under the bottom navigation icons (shown by default). */
     var navLabels by mutableStateOf(prefs.getBoolean("navLabels", true)); private set
     fun changeNavLabels(value: Boolean) { navLabels = value; prefs.edit().putBoolean("navLabels", value).apply() }
     /** Pure black background in the dark theme, for OLED screens. */
@@ -48,6 +48,17 @@ class LocationStore(private val prefs: SharedPreferences) {
     /** Defaults for device logs (Settings › Logs). */
     var logs by mutableStateOf(com.example.esphomecontroller.api.LogSettings.decode(prefs.getString("logs", null))); private set
     fun changeLogs(value: com.example.esphomecontroller.api.LogSettings) { logs = value; prefs.edit().putString("logs", com.example.esphomecontroller.api.LogSettings.encode(value)).apply() }
+    /** Device page filters, confirmations and error display (Settings › Devices). */
+    var deviceUi by mutableStateOf(DeviceSettings.decode(prefs.getString("deviceUi", null))); private set
+    fun changeDeviceUi(value: DeviceSettings) { deviceUi = value; prefs.edit().putString("deviceUi", DeviceSettings.encode(value)).apply() }
+    /** Keep the screen on while the app is in front (Settings › Appearance). */
+    var keepScreenOn by mutableStateOf(prefs.getBoolean("keepScreenOn", false)); private set
+    fun changeKeepScreenOn(value: Boolean) { keepScreenOn = value; prefs.edit().putBoolean("keepScreenOn", value).apply() }
+    /** The tab the app opens on, and the last tab used (for [StartPage.LAST]). */
+    var startPage by mutableStateOf(StartPage.of(prefs.getString("startPage", null))); private set
+    fun changeStartPage(value: StartPage) { startPage = value; prefs.edit().putString("startPage", value.key).apply() }
+    val lastPage: String? get() = prefs.getString("lastPage", null)
+    fun rememberPage(name: String) { prefs.edit().putString("lastPage", name).apply() }
     /** Retries, timeouts and scans (Settings › Connections). */
     var connection by mutableStateOf(ConnectionSettings.decode(prefs.getString("connection", null))); private set
     fun changeConnection(value: ConnectionSettings) { val v = value.clamped(); connection = v; prefs.edit().putString("connection", ConnectionSettings.encode(v)).apply() }

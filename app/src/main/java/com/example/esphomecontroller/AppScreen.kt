@@ -53,7 +53,13 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     val activity = LocalContext.current as ComponentActivity
     val manager = remember(activity) { ViewModelProvider(activity)[ConnectionManager::class.java] }
     LoadMdi()
-    var page by remember { mutableStateOf(Page.DASHBOARD) }
+    // Settings › Appearance › Open on: a fixed tab or the one used last.
+    var page by remember { mutableStateOf(when (store.startPage) {
+        StartPage.DASHBOARD -> Page.DASHBOARD
+        StartPage.DEVICES -> Page.DEVICES
+        StartPage.LAST -> Page.entries.firstOrNull { it.name == store.lastPage } ?: Page.DASHBOARD
+    }) }
+    LaunchedEffect(page) { store.rememberPage(page.name) }
     val location = store.location
     var selectedDevice by remember(location.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LocationStore.Device?>(null) }
@@ -72,12 +78,16 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(store.connection) { manager.settings = store.connection }
+    LaunchedEffect(store.deviceUi.showHidden) { manager.showHidden = store.deviceUi.showHidden }
+    LaunchedEffect(store.logs.maxLines) { manager.maxLogLines = store.logs.maxLines }
     LaunchedEffect(store.devices, active) { manager.sync(store.devices, active) }
     // An unreachable device may have a new address; a short scan lets it follow.
     LaunchedEffect(manager.discoveryRequests) { if (manager.discoveryRequests > 0) scan.background() }
 
     val dark = when (store.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val view = LocalView.current
+    // Settings › Appearance › Keep screen on, e.g. for a wall-mounted tablet; only while the app is in front.
+    DisposableEffect(view, store.keepScreenOn) { view.keepScreenOn = store.keepScreenOn; onDispose { view.keepScreenOn = false } }
     SideEffect { WindowCompat.getInsetsController(activity.window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
     // Colour style from Settings › Appearance (Palette.kt); "Pure black background" makes the page, header and navigation
     // black in the dark theme while cards and sheets keep their colours.
@@ -91,18 +101,23 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     val reported = remember { mutableSetOf<Long>() }
     // A dashboard can show errors under its sections instead of as snackbars.
     val inlineErrors by rememberUpdatedState(page == Page.DASHBOARD && editing == null && !dashboards.selected.settings.snackbarErrors)
+    val errorDuration by rememberUpdatedState(when (store.deviceUi.errorDuration) {
+        ErrorDuration.STAY -> SnackbarDuration.Indefinite
+        ErrorDuration.LONG -> SnackbarDuration.Long
+        ErrorDuration.SHORT -> SnackbarDuration.Short
+    })
     LaunchedEffect(manager) {
         snapshotFlow { manager.sessions.mapNotNull { (id, s) -> s.lastError?.let { id to it } } }.collectLatest { errors ->
             val (deviceId, error) = errors.filter { it.second.serial !in reported }.maxByOrNull { it.second.serial } ?: return@collectLatest
             reported += error.serial
             if (inlineErrors) return@collectLatest
-            if (snackbar.showSnackbar(error.message, actionLabel = "Retry", withDismissAction = true) == SnackbarResult.ActionPerformed) manager.sessions[deviceId]?.retryFailed()
+            if (snackbar.showSnackbar(error.message, actionLabel = "Retry", withDismissAction = true, duration = errorDuration) == SnackbarResult.ActionPerformed) manager.sessions[deviceId]?.retryFailed()
         }
     }
 
     val overlays = remember { OverlayHost() }
     MaterialTheme(colorScheme = colors) {
-      CompositionLocalProvider(LocalOverlayHost provides overlays, LocalAppColors provides palette) {
+      CompositionLocalProvider(LocalOverlayHost provides overlays, LocalAppColors provides palette, LocalDeviceSettings provides store.deviceUi) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           BoxWithConstraints(Modifier.fillMaxSize()) {
             // Insets, applied once here (see AGENTS.md › System bars, keyboard and windows):

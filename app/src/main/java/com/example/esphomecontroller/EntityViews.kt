@@ -524,8 +524,8 @@ private fun ConfirmDialog(title: String, text: String, action: String, onConfirm
 
 @Composable
 private fun PressButton(entity: Entity, send: Sender) {
-    // Configuration and diagnostic buttons include restart and factory reset; confirm those.
-    val confirm = entity.category != EntityCategory.NONE
+    // By default configuration and diagnostic buttons (restart, factory reset) ask first; Settings › Devices changes which.
+    val confirm = LocalDeviceSettings.current.confirmPress(entity.category)
     var asking by remember(entity.stableId) { mutableStateOf(false) }
     FilledTonalButton(enabled = send.ready, onClick = { if (confirm) asking = true else send(Command.Press) }) { Text("Press") }
     if (asking) ConfirmDialog("Press ${entity.name}?", "This runs the action on the device.", "Press", { send(Command.Press) }, { asking = false })
@@ -543,9 +543,11 @@ private fun PositionButtons(supportsStop: Boolean, send: Sender) {
 @Composable
 private fun LockButtons(entity: Entity, p: Platform.Lock, send: Sender, includeOpen: Boolean) {
     val status = (entity.state as? EntityState.Lock)?.status
-    // Unlocking and opening reduce physical security; always confirm and ask for a code when the lock requires one.
+    // Unlocking and opening reduce physical security: by default they ask first (Settings › Devices changes which
+    // actions do), and a code is always asked for when the lock requires one.
+    val confirm = LocalDeviceSettings.current
     var pending by remember(entity.stableId) { mutableStateOf<LockAction?>(null) }
-    fun request(action: LockAction) { if (action == LockAction.LOCK && !p.requiresCode) send(Command.Lock(action)) else pending = action }
+    fun request(action: LockAction) { if (confirm.confirmLock(unlocking = action != LockAction.LOCK, requiresCode = p.requiresCode)) pending = action else send(Command.Lock(action)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (status == LockStatus.LOCKED || status == LockStatus.LOCKING) FilledTonalButton(enabled = send.ready, onClick = { request(LockAction.UNLOCK) }) { Text("Unlock") }
         else FilledTonalButton(enabled = send.ready, onClick = { request(LockAction.LOCK) }) { Text("Lock") }

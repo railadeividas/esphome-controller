@@ -92,6 +92,8 @@ data class Entity(
     val deviceClass: String = "",
     /** Advertised icon, usually "mdi:<name>"; empty when unknown. */
     val icon: String = "",
+    /** The firmware marks it `disabled_by_default`; shown only when Settings › Devices › Show hidden entities is on. */
+    val hiddenByDefault: Boolean = false,
 ) {
     val stableId: String get() = webId ?: "${platform.id}:$deviceId:$key"
 }

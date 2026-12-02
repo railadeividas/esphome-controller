@@ -26,8 +26,11 @@ data class ChartSettings(
     val scrub: Boolean = true,
     /** On/off timeline under binary sensors. */
     val binaryTimeline: Boolean = true,
+    /** Most values kept while the controls are open; the oldest are dropped. One of [HISTORY_SIZES]. */
+    val historyPoints: Int = 2000,
 ) {
     companion object {
+        val HISTORY_SIZES = listOf(500, 2000, 5000, 10000)
         /** Window choices in seconds, with chip labels; 0 = All. */
         val WINDOWS = listOf(60 to "1m", 300 to "5m", 900 to "15m", 3600 to "1h", 0 to "All")
         const val MIN_HEIGHT = 90
@@ -39,6 +42,7 @@ data class ChartSettings(
         fun encode(s: ChartSettings): String = JSONObject()
             .put("line", s.line.name).put("color", s.color.name).put("window", s.windowSeconds).put("height", s.heightDp)
             .put("fill", s.fill).put("grid", s.grid).put("axis", s.axis).put("chips", s.windowChips).put("stats", s.stats).put("scrub", s.scrub).put("timeline", s.binaryTimeline)
+            .put("history", s.historyPoints)
             .toString()
 
         /** Unknown or missing values fall back to the defaults, so a damaged preference never breaks the sheet. */
@@ -53,6 +57,7 @@ data class ChartSettings(
                 fill = o.optBoolean("fill", d.fill), grid = o.optBoolean("grid", d.grid), axis = o.optBoolean("axis", d.axis),
                 windowChips = o.optBoolean("chips", d.windowChips), stats = o.optBoolean("stats", d.stats), scrub = o.optBoolean("scrub", d.scrub),
                 binaryTimeline = o.optBoolean("timeline", d.binaryTimeline),
+                historyPoints = o.optInt("history", d.historyPoints).takeIf { it in HISTORY_SIZES } ?: d.historyPoints,
             )
         }
     }

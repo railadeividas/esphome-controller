@@ -200,7 +200,8 @@ private fun climateState(p: Api.ClimateStateResponse) = EntityState.Climate(
 private val ansi = Regex("\u001B\\[[0-9;]*[A-Za-z]")
 internal fun stripAnsi(text: String) = text.replace(ansi, "")
 
-private fun listed(disabledByDefault: Boolean, entity: Entity) = if (disabledByDefault) NativeEvent.Ignored else NativeEvent.EntityListed(entity)
+/** Entities the firmware hides by default are kept, flagged, so the app can show them when the user asks to. */
+private fun listed(disabledByDefault: Boolean, entity: Entity) = NativeEvent.EntityListed(if (disabledByDefault) entity.copy(hiddenByDefault = true) else entity)
 
 /** Every `ListEntities*Response` in api.proto that describes an entity, keyed by message type. */
 internal val entityListings: Map<Int, Descriptors.Descriptor> by lazy {
@@ -219,13 +220,12 @@ private fun unsupportedListing(frame: ApiFrame): NativeEvent? {
     val descriptor = entityListings[frame.type] ?: return null
     val message = DynamicMessage.parseFrom(descriptor, frame.payload)
     fun field(name: String): Any? = descriptor.findFieldByName(name)?.let { message.getField(it) }
-    if (field("disabled_by_default") == true) return NativeEvent.Ignored
     val key = (field("key") as? Int) ?: return null
     val deviceId = (field("device_id") as? Int) ?: 0
     val name = name(field("name") as? String ?: "", field("object_id") as? String ?: "")
     val category = (field("entity_category") as? Descriptors.EnumValueDescriptor)?.number?.let(EntityCategory::fromNumber) ?: EntityCategory.NONE
     return NativeEvent.EntityListed(Entity(key, deviceId, name, Platform.Unsupported(platformLabel(descriptor.name)), category,
-        deviceClass = field("device_class") as? String ?: "", icon = field("icon") as? String ?: ""))
+        deviceClass = field("device_class") as? String ?: "", icon = field("icon") as? String ?: "", hiddenByDefault = field("disabled_by_default") == true))
 }
 
 /** Builds the platform-specific command; returns null for commands the entity does not advertise. */

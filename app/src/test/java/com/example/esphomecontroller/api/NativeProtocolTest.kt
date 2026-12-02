@@ -41,7 +41,8 @@ class NativeProtocolTest {
         assertEquals(Platform.Number(0f, 60f, 0.5f, "s", NumberMode.BOX), number.platform); assertEquals(EntityCategory.CONFIG, number.category)
         val button = listed(decodeNativeFrame(frame(61, Api.ListEntitiesButtonResponse.newBuilder().setKey(4).setName("Restart").setDeviceId(9).build())))
         assertEquals(Platform.Button, button.platform); assertEquals(9, button.deviceId)
-        assertEquals(NativeEvent.Ignored, decodeNativeFrame(frame(17, Api.ListEntitiesSwitchResponse.newBuilder().setKey(6).setName("Hidden").setDisabledByDefault(true).build())))
+        assertTrue(listed(decodeNativeFrame(frame(17, Api.ListEntitiesSwitchResponse.newBuilder().setKey(6).setName("Hidden").setDisabledByDefault(true).build()))).hiddenByDefault)
+        assertFalse(button.hiddenByDefault)
     }
 
     @Test fun unsupportedPlatformsAreListedGenericallyAndRespectDisabledFlag() {
@@ -49,7 +50,7 @@ class NativeProtocolTest {
         assertEquals(Entity(11, 2, "Speaker", Platform.Unsupported("Media player"), EntityCategory.CONFIG), player)
         val alarm = listed(decodeNativeFrame(frame(94, Api.ListEntitiesAlarmControlPanelResponse.newBuilder().setKey(12).setObjectId("alarm").build())))
         assertEquals(Platform.Unsupported("Alarm control panel"), alarm.platform)
-        assertEquals(NativeEvent.Ignored, decodeNativeFrame(frame(14, Api.ListEntitiesFanResponse.newBuilder().setKey(13).setName("Fan").setDisabledByDefault(true).build())))
+        assertTrue(listed(decodeNativeFrame(frame(14, Api.ListEntitiesFanResponse.newBuilder().setKey(13).setName("Fan").setDisabledByDefault(true).build()))).hiddenByDefault)
         assertTrue(entityListings.values.none { it.name == "ListEntitiesServicesResponse" || it.name == "ListEntitiesDoneResponse" })
         assertEquals(NativeEvent.Ignored, decodeNativeFrame(ApiFrame(60000, byteArrayOf(1, 2, 3))))
     }

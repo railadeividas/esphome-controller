@@ -170,7 +170,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
     val session = manager.sessions[device.id]
     var showLogs by remember(device.id) { mutableStateOf(false) }
     var infoOpen by rememberSaveable(device.id) { mutableStateOf(false) }
-    if (showLogs) { DeviceLogs(device, session, store.logs, onBack = { showLogs = false }); return }
+    if (showLogs) { DeviceLogs(device, session, store.logs, onRedactChange = { store.changeLogs(store.logs.copy(redactOnShare = it)) }, onBack = { showLogs = false }); return }
     val live = session?.entities.orEmpty()
     val entities = manager.entities(device.id)
     val details = manager.details(device.id)
@@ -216,8 +216,9 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
         }
         if (entities.isEmpty()) item { Text(if (session.isConnected) "Waiting for device states…" else "—") }
         entitySection("Controls and sensors", entities.filter { it.category == EntityCategory.NONE }, session, live)
-        entitySection("Configuration", entities.filter { it.category == EntityCategory.CONFIG }, session, live)
-        entitySection("Diagnostic", entities.filter { it.category == EntityCategory.DIAGNOSTIC }, session, live)
+        // Settings › Devices can leave these out of the device page.
+        if (store.deviceUi.showConfig) entitySection("Configuration", entities.filter { it.category == EntityCategory.CONFIG }, session, live)
+        if (store.deviceUi.showDiagnostic) entitySection("Diagnostic", entities.filter { it.category == EntityCategory.DIAGNOSTIC }, session, live)
     }
 }
 

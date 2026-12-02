@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** HTTP web-server interface, opt-in only; it never falls back from the native API. */
-class WebSession(host: String, port: Int, username: String?, password: String?, connectTimeoutS: Int = 10) : ControlSession {
+class WebSession(host: String, port: Int, username: String?, password: String?, connectTimeoutS: Int = 10, private val maxLogLines: Int = MAX_LOG_LINES) : ControlSession {
     override var connection by mutableStateOf<ConnectionState>(ConnectionState.Connecting); private set
     override var entities by mutableStateOf<List<Entity>>(emptyList()); private set
     override val details: DeviceDetails? = null
@@ -57,7 +57,7 @@ class WebSession(host: String, port: Int, username: String?, password: String?, 
                 if (!(response.header("Content-Type") ?: "").startsWith("text/event-stream", ignoreCase = true)) throw IOException("Web server did not provide events")
                 val source = response.body?.source() ?: throw IOException("Empty web server response")
                 publish { connection = ConnectionState.Connected(Security.WEB) }
-                consumeWebEvents(source, { closed }, onLog = { text -> if (logsWanted) { val line = parseLogLine(stripAnsi(text)); publish { logs = appendLog(logs, line) } } }, onEvent = ::handle)
+                consumeWebEvents(source, { closed }, onLog = { text -> if (logsWanted) { val line = parseLogLine(stripAnsi(text)); publish { logs = appendLog(logs, line, maxLogLines) } } }, onEvent = ::handle)
                 if (!closed) throw IOException("Web server disconnected")
             }
         } catch (e: Exception) { publish { connection = ConnectionState.Failed(e.message ?: "Web server unavailable", needsSetup = e is SetupException) } }
@@ -65,15 +65,14 @@ class WebSession(host: String, port: Int, username: String?, password: String?, 
     private fun handle(text: String) {
         val decoded = decodeWebEvent(text) ?: return
         val id = decoded.id
-        if (decoded.hidden) { publish { entities = entities.filterNot { it.webId == id } }; return }
         if (!decoded.needsDetail) detailsKnown.add(id)
         publish {
             val old = entities.firstOrNull { it.webId == id }
             // Ranges and options arrive only with detail=all; keep them across later state-only events.
             val platform = if (decoded.needsDetail) old?.platform?.takeIf { it::class == decoded.platform::class } ?: decoded.platform else decoded.platform
-            val entity = Entity(old?.key ?: ++nextKey, 0, decoded.name, platform, webId = id, state = decoded.state)
+            val entity = Entity(old?.key ?: ++nextKey, 0, decoded.name, platform, webId = id, state = decoded.state, hiddenByDefault = decoded.hidden)
             entities = if (old == null) entities + entity else entities.map { if (it.webId == id) entity else it }
-            if (logsWanted && entity.state != null) logs = appendLog(logs, stateLogLine(entity))
+            if (logsWanted && entity.state != null) logs = appendLog(logs, stateLogLine(entity), maxLogLines)
         }
         if (decoded.needsDetail && id !in detailsKnown && pendingDetails.add(id)) fetchDetail(id)
     }
@@ -140,7 +139,7 @@ fun decodeWebEvent(text: String): WebSnapshot? {
     val domain = parsed.first()
     val name = obj.optString("name").ifBlank { parsed.last() }
     val options = obj.optJSONArray("option")?.let { array -> (0 until array.length()).mapNotNull { i -> array.opt(i) as? String } }
-    if (obj.optBoolean("is_disabled_by_default", false)) return WebSnapshot(id, name, Platform.Unsupported(domain), null, null, hidden = true)
+    val hidden = obj.optBoolean("is_disabled_by_default", false)
     fun onOff(): Boolean? = when (val v = obj.opt("value")) { is Boolean -> v; else -> when (obj.optString("state", obj.optString("value")).uppercase()) { "ON", "TRUE" -> true; "OFF", "FALSE" -> false; else -> null } }
     // Sensor states are already formatted by the device, including the unit.
     val text = obj.optString("state").takeIf { it.isNotBlank() }
@@ -182,7 +181,7 @@ fun decodeWebEvent(text: String): WebSnapshot? {
         }
         else -> { platform = Platform.Unsupported(domain.replace('_', ' ').replaceFirstChar { it.uppercase() }); state = null }
     }
-    return WebSnapshot(id, name, platform, state, options, needsDetail = needsDetail)
+    return WebSnapshot(id, name, platform, state, options, hidden = hidden, needsDetail = needsDetail)
 }
 
 private val webActions = mapOf(

@@ -55,7 +55,7 @@ private enum class Export { COPY, SHARE }
  * bottom; pause, copy, share (optionally without addresses) and clear; and, for the Native API, the level requested from the device.
  */
 @Composable
-fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, defaults: LogSettings, onBack: () -> Unit) {
+fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, defaults: LogSettings, onRedactChange: (Boolean) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -190,7 +190,8 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, defaults:
     }
 
     export?.let { action ->
-        var hide by remember { mutableStateOf(true) }
+        // Starts from the last choice (Settings › Logs), which is saved when the lines are copied or shared.
+        var hide by remember { mutableStateOf(defaults.redactOnShare) }
         AlertDialog(
             onDismissRequest = { export = null },
             title = { Text(if (action == Export.COPY) "Copy logs" else "Share logs") },
@@ -206,6 +207,7 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, defaults:
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (hide != defaults.redactOnShare) onRedactChange(hide)
                     val text = visible.joinToString("\n") { it.export() }.let { if (hide) redactAddresses(it) else it }
                     if (action == Export.COPY) {
                         clipboard.setText(AnnotatedString(text))

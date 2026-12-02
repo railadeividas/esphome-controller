@@ -36,7 +36,7 @@ import com.example.esphomecontroller.api.LogLevel
 import kotlin.math.roundToInt
 
 /** The pages under Settings; null is the top-level list. */
-enum class SettingsPage { DASHBOARDS, LOCATIONS, CONNECTIONS, APPEARANCE, CHART, LOGS, ABOUT }
+enum class SettingsPage { DASHBOARDS, LOCATIONS, DEVICES, CONNECTIONS, APPEARANCE, CHART, LOGS, ABOUT }
 
 // Category icon colours from the palette (tonal circles, see CircleIcon), like Android's system settings.
 private val DashboardsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
@@ -46,6 +46,7 @@ private val ChartColorAccent: Color @Composable get() = LocalAppColors.current.s
 private val AboutColor: Color @Composable get() = LocalAppColors.current.settingsIcons[4]
 private val LogsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
 private val ConnectionsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
+private val DevicesColor: Color @Composable get() = LocalAppColors.current.settingsIcons[2]
 
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
 
@@ -56,6 +57,7 @@ fun SettingsScreen(store: LocationStore, dashboards: DashboardStore, manager: Co
         null -> SettingsHome(store, dashboards, onOpen)
         SettingsPage.DASHBOARDS -> DashboardsSettings(store, dashboards, manager, back)
         SettingsPage.LOCATIONS -> LocationsSettings(store, back)
+        SettingsPage.DEVICES -> DevicesSettingsPage(store, back)
         SettingsPage.CONNECTIONS -> ConnectionsSettingsPage(store, back)
         SettingsPage.APPEARANCE -> AppearanceSettings(store, back)
         SettingsPage.CHART -> ChartSettingsPage(store, back)
@@ -73,6 +75,8 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
                 SettingsRow(Icons.Default.Dashboard, DashboardsColor, "Dashboards", null, onClick = { onOpen(SettingsPage.DASHBOARDS) }, chevron = true)
                 SettingsDivider()
                 SettingsRow(Icons.Default.Place, LocationsColor, "Locations", null, onClick = { onOpen(SettingsPage.LOCATIONS) }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Memory, DevicesColor, "Devices", null, onClick = { onOpen(SettingsPage.DEVICES) }, chevron = true)
                 SettingsDivider()
                 SettingsRow(Icons.Default.Wifi, ConnectionsColor, "Connections", null, onClick = { onOpen(SettingsPage.CONNECTIONS) }, chevron = true)
             }
@@ -167,6 +171,8 @@ private fun LocationsSettings(store: LocationStore, onBack: () -> Unit) {
 @Composable
 private fun AppearanceSettings(store: LocationStore, onBack: () -> Unit) {
     ScreenHeader("Appearance", navigation = HeaderNavigation.back("Back to settings", onBack))
+    var choosingStart by remember { mutableStateOf(false) }
+    if (choosingStart) ChoiceDialog("Open on", StartPage.entries.map { it to it.label }, store.startPage, { choosingStart = false }) { store.changeStartPage(it) }
     SettingsList {
         item { PageSectionTitle("Theme") }
         item {
@@ -213,6 +219,16 @@ private fun AppearanceSettings(store: LocationStore, onBack: () -> Unit) {
                 SettingsRow(Icons.Default.Title, AppearanceColor, "Navigation labels", "Show text under the bottom navigation icons", onClick = { store.changeNavLabels(!store.navLabels) }) {
                     Switch(checked = store.navLabels, onCheckedChange = { store.changeNavLabels(it) })
                 }
+                SettingsDivider()
+                SettingsRow(Icons.Default.Home, AppearanceColor, "Open on", store.startPage.label, onClick = { choosingStart = true }, chevron = true)
+            }
+        }
+        item { PageSectionTitle("Screen", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.LightMode, AppearanceColor, "Keep screen on", "While the app is open, for example on a wall-mounted tablet", onClick = { store.changeKeepScreenOn(!store.keepScreenOn) }) {
+                    Switch(checked = store.keepScreenOn, onCheckedChange = { store.changeKeepScreenOn(it) })
+                }
             }
         }
     }
@@ -250,6 +266,8 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 SettingsRow(Icons.Default.Schedule, ChartColorAccent, "Default window", ChartSettings.windowLabel(c.windowSeconds), onClick = { choosing = "window" }, chevron = true)
                 SettingsDivider()
                 ChartSwitch(Icons.Default.ViewWeek, "Window chips", "1m, 5m, 15m, 1h and All above the chart", c.windowChips) { set(c.copy(windowChips = it)) }
+                SettingsDivider()
+                SettingsRow(Icons.Default.Storage, ChartColorAccent, "Values kept", "${c.historyPoints} · older values are dropped while the controls are open", onClick = { choosing = "history" }, chevron = true)
             }
         }
         item { PageSectionTitle("Details", Modifier.padding(top = GroupGap)) }
@@ -277,9 +295,60 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
     when (choosing) {
         "line" -> ChoiceDialog("Line", ChartLine.entries.map { it to it.label }, c.line, { choosing = null }) { set(c.copy(line = it)) }
         "color" -> ChoiceDialog("Colour", ChartColor.entries.map { it to it.label }, c.color, { choosing = null }) { set(c.copy(color = it)) }
+        "history" -> ChoiceDialog("Values kept", ChartSettings.HISTORY_SIZES.map { it to "$it values" }, c.historyPoints, { choosing = null }) { set(c.copy(historyPoints = it)) }
         "window" -> ChoiceDialog("Default window", ChartSettings.WINDOWS.map { it.first to ChartSettings.windowLabel(it.first) }, c.windowSeconds, { choosing = null }) { set(c.copy(windowSeconds = it)) }
     }
 }
+
+@Composable
+private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
+    ScreenHeader("Devices", navigation = HeaderNavigation.back("Back to settings", onBack))
+    val d = store.deviceUi
+    fun set(value: DeviceSettings) = store.changeDeviceUi(value)
+    var choosing by remember { mutableStateOf<String?>(null) }
+    SettingsList {
+        item { PageSectionTitle("Device page") }
+        item {
+            SettingsGroup {
+                DeviceToggle(Icons.Default.Settings, "Configuration entities", "Settings the firmware marks as configuration", d.showConfig) { set(d.copy(showConfig = it)) }
+                SettingsDivider()
+                DeviceToggle(Icons.Default.MonitorHeart, "Diagnostic entities", "Signal, uptime, version and other diagnostics", d.showDiagnostic) { set(d.copy(showDiagnostic = it)) }
+            }
+        }
+        item { PageSectionTitle("Entities", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                DeviceToggle(Icons.Default.VisibilityOff, "Show hidden entities", "Entities the firmware hides by default, on device pages, dashboards and in the entity picker", d.showHidden) { set(d.copy(showHidden = it)) }
+            }
+        }
+        item { PageSectionTitle("Confirmations", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.SmartButton, DevicesColor, "Ask before pressing", d.buttonConfirm.label, onClick = { choosing = "button" }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Lock, DevicesColor, "Ask before lock actions", d.lockConfirm.label + if (d.lockConfirm != LockConfirm.CODE_ONLY) " · a required code is always asked for" else "", onClick = { choosing = "lock" }, chevron = true)
+            }
+        }
+        item { PageSectionTitle("Errors", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.ErrorOutline, DevicesColor, "Failed command message", d.errorDuration.label, onClick = { choosing = "errors" }, chevron = true)
+            }
+        }
+        if (d != DeviceSettings()) item {
+            TextButton(onClick = { set(DeviceSettings()) }) { Text("Reset to defaults") }
+        }
+    }
+    when (choosing) {
+        "button" -> ChoiceDialog("Ask before pressing", ButtonConfirm.entries.map { it to it.label }, d.buttonConfirm, { choosing = null }) { set(d.copy(buttonConfirm = it)) }
+        "lock" -> ChoiceDialog("Ask before lock actions", LockConfirm.entries.map { it to it.label }, d.lockConfirm, { choosing = null }) { set(d.copy(lockConfirm = it)) }
+        "errors" -> ChoiceDialog("Failed command message", ErrorDuration.entries.map { it to it.label }, d.errorDuration, { choosing = null }) { set(d.copy(errorDuration = it)) }
+    }
+}
+
+@Composable
+private fun DeviceToggle(icon: ImageVector, title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingsRow(icon, DevicesColor, title, summary, onClick = { onChange(!checked) }) { Switch(checked = checked, onCheckedChange = onChange) }
 
 @Composable
 private fun ConnectionsSettingsPage(store: LocationStore, onBack: () -> Unit) {
@@ -390,6 +459,7 @@ private fun LogsSettingsPage(store: LocationStore, onBack: () -> Unit) {
     val l = store.logs
     fun set(value: LogSettings) = store.changeLogs(value)
     var choosing by remember { mutableStateOf(false) }
+    var choosingBuffer by remember { mutableStateOf(false) }
     SettingsList {
         item { SettingsNote("Defaults for a device's Logs page (Devices › device › Logs). Changes on that page last until it closes.") }
         item { PageSectionTitle("Device", Modifier.padding(top = GroupGap)) }
@@ -399,6 +469,16 @@ private fun LogsSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 SettingsDivider()
                 SettingsRow(Icons.Default.Description, LogsColor, "Dump config when opened", "Ask the device to print its configuration, like ESPHome's log viewer", onClick = { set(l.copy(dumpConfigOnOpen = !l.dumpConfigOnOpen)) }) {
                     Switch(checked = l.dumpConfigOnOpen, onCheckedChange = { set(l.copy(dumpConfigOnOpen = it)) })
+                }
+            }
+        }
+        item { PageSectionTitle("Keeping and sharing", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Storage, LogsColor, "Lines kept", "${l.maxLines} per connection · applies when a device next connects", onClick = { choosingBuffer = true }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.VisibilityOff, LogsColor, "Hide IP and MAC addresses", "Ticked when copying or sharing logs; remembers your last choice", onClick = { set(l.copy(redactOnShare = !l.redactOnShare)) }) {
+                    Switch(checked = l.redactOnShare, onCheckedChange = { set(l.copy(redactOnShare = it)) })
                 }
             }
         }
@@ -419,6 +499,7 @@ private fun LogsSettingsPage(store: LocationStore, onBack: () -> Unit) {
             TextButton(onClick = { set(LogSettings()) }) { Text("Reset to defaults") }
         }
     }
+    if (choosingBuffer) ChoiceDialog("Lines kept", LogSettings.BUFFER_SIZES.map { it to "$it lines" }, l.maxLines, { choosingBuffer = false }) { set(l.copy(maxLines = it)) }
     if (choosing) ChoiceDialog("Device log level", LogLevel.entries.map { it to if (it == LogLevel.VERY_VERBOSE) "Very verbose (everything)" else it.label }, l.level, { choosing = false }) { set(l.copy(level = it)) }
 }
 

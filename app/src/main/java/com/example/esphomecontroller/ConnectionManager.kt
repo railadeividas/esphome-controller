@@ -52,6 +52,10 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     var discoveryRequests by mutableIntStateOf(0); private set
     /** Retry, timeout and keepalive settings (Settings › Connections); timeouts apply to the next connection. */
     var settings by mutableStateOf(ConnectionSettings())
+    /** Show entities the firmware hides by default (Settings › Devices). */
+    var showHidden by mutableStateOf(false)
+    /** Log lines kept per connection (Settings › Logs); applies to the next connection. */
+    var maxLogLines = com.example.esphomecontroller.api.MAX_LOG_LINES
     private var lastDiscoveryRequest = 0L
 
     /** Asks the UI for a silent network scan (new devices and moved addresses); close requests are merged. */
@@ -114,7 +118,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
 
     /** Last known entities (for display) merged with the live ones. */
     fun entities(deviceId: String): List<Entity> =
-        mergeCachedEntities(cache[deviceId].orEmpty(), sessions[deviceId]?.entities.orEmpty())
+        mergeCachedEntities(cache[deviceId].orEmpty(), sessions[deviceId]?.entities.orEmpty()).let { all -> if (showHidden) all else all.filterNot { it.hiddenByDefault } }
 
     /** Device details from the live session, or the saved copy while offline. */
     fun details(deviceId: String): DeviceDetails? = sessions[deviceId]?.details ?: cachedDetails[deviceId]
@@ -266,18 +270,18 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         val endpoint = parseEndpoint(host, port) ?: return SessionResult.NeedsSetup("Check the device address in settings")
         return try {
             when (device.mode) {
-                "web" -> SessionResult.Ready(WebSession(endpoint.host, endpoint.port, null, null, settings.connectTimeoutS))
+                "web" -> SessionResult.Ready(WebSession(endpoint.host, endpoint.port, null, null, settings.connectTimeoutS, maxLogLines))
                 "web_auth" -> {
                     val bytes = secrets.load("web:${device.id}") ?: return SessionResult.NeedsSetup("Finish setup to connect")
                     val credentials = try { JSONObject(String(bytes, Charsets.UTF_8)) } finally { bytes.fill(0) }
-                    SessionResult.Ready(WebSession(endpoint.host, endpoint.port, credentials.getString("username"), credentials.getString("password"), settings.connectTimeoutS))
+                    SessionResult.Ready(WebSession(endpoint.host, endpoint.port, credentials.getString("username"), credentials.getString("password"), settings.connectTimeoutS, maxLogLines))
                 }
-                "plain" -> SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, null, timeouts()))
+                "plain" -> SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, null, timeouts(), maxLogLines))
                 else -> {
                     // Legacy devices without a mode must not silently connect without encryption.
                     val raw = secrets.load(device.id) ?: return SessionResult.NeedsSetup("Finish setup to connect")
                     if (Build.VERSION.SDK_INT < 33) { raw.fill(0); return SessionResult.NeedsSetup("Encrypted connections need Android 13 or newer") }
-                    SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, raw, timeouts()))
+                    SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, raw, timeouts(), maxLogLines))
                 }
             }
         } catch (_: Exception) { SessionResult.NeedsSetup("Check the device connection settings") }

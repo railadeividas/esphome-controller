@@ -70,12 +70,19 @@ data class LogSettings(
     val shownLevels: Set<LogLevel> = LogLevel.entries.toSet(),
     val showStates: Boolean = true,
     val dumpConfigOnOpen: Boolean = true,
+    /** Lines kept per connection; older ones are dropped. One of [BUFFER_SIZES]. */
+    val maxLines: Int = 1000,
+    /** "Hide IP and MAC addresses" ticked when copying or sharing; remembered from the last export. */
+    val redactOnShare: Boolean = true,
 ) {
     companion object {
+        val BUFFER_SIZES = listOf(500, 1000, 2000, 5000)
+
         fun encode(s: LogSettings): String = org.json.JSONObject()
             .put("level", s.level.name)
             .put("shown", org.json.JSONArray(s.shownLevels.map { it.name }))
             .put("states", s.showStates).put("dump", s.dumpConfigOnOpen)
+            .put("maxLines", s.maxLines).put("redact", s.redactOnShare)
             .toString()
 
         fun decode(text: String?): LogSettings {
@@ -87,6 +94,8 @@ data class LogSettings(
                 shownLevels = shown ?: d.shownLevels,
                 showStates = o.optBoolean("states", d.showStates),
                 dumpConfigOnOpen = o.optBoolean("dump", d.dumpConfigOnOpen),
+                maxLines = o.optInt("maxLines", d.maxLines).takeIf { it in BUFFER_SIZES } ?: d.maxLines,
+                redactOnShare = o.optBoolean("redact", d.redactOnShare),
             )
         }
     }
