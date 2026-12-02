@@ -55,6 +55,10 @@ data class DeviceSettings(
     val addToDashboard: Boolean = true,
     val afterAdding: AfterAdding = AfterAdding.STAY,
     val grouping: DeviceGrouping = DeviceGrouping.AREA,
+    /** Edit device's location and area lists show a search field from this many items (0 = never). */
+    val searchFrom: Int = 8,
+    /** How many suggested areas Edit device's area list shows first (0 = none). */
+    val suggestedAreas: Int = 3,
 ) {
     /** Whether pressing a button of [category] asks first. */
     fun confirmPress(category: com.example.esphomecontroller.api.EntityCategory) = when (buttonConfirm) {
@@ -71,11 +75,16 @@ data class DeviceSettings(
     }
 
     companion object {
+        /** Offered values of [searchFrom]; 0 means never. */
+        val SEARCH_FROM_CHOICES = listOf(0, 1, 5, 8, 12, 20)
+        /** Offered values of [suggestedAreas]; 0 means none. */
+        val SUGGESTED_CHOICES = listOf(0, 1, 3, 5)
+
         fun encode(s: DeviceSettings): String = JSONObject()
             .put("config", s.showConfig).put("diagnostic", s.showDiagnostic).put("hidden", s.showHidden)
             .put("button", s.buttonConfirm.name).put("lock", s.lockConfirm.name).put("errors", s.errorDuration.name)
             .put("showAdded", s.showAddedInSearch).put("addToDashboard", s.addToDashboard).put("afterAdding", s.afterAdding.name)
-            .put("grouping", s.grouping.name)
+            .put("grouping", s.grouping.name).put("searchFrom", s.searchFrom).put("suggestedAreas", s.suggestedAreas)
             .toString()
 
         fun decode(text: String?): DeviceSettings {
@@ -92,6 +101,8 @@ data class DeviceSettings(
                 addToDashboard = o.optBoolean("addToDashboard", d.addToDashboard),
                 afterAdding = AfterAdding.entries.firstOrNull { it.name == o.optString("afterAdding") } ?: d.afterAdding,
                 grouping = DeviceGrouping.entries.firstOrNull { it.name == o.optString("grouping") } ?: d.grouping,
+                searchFrom = o.optInt("searchFrom", d.searchFrom).takeIf { it in SEARCH_FROM_CHOICES } ?: d.searchFrom,
+                suggestedAreas = o.optInt("suggestedAreas", d.suggestedAreas).takeIf { it in SUGGESTED_CHOICES } ?: d.suggestedAreas,
             )
         }
     }

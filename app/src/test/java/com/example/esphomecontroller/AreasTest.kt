@@ -9,6 +9,25 @@ class AreasTest {
     private var next = 0
     private val newId = { "a${++next}" }
 
+    @Test fun suggestedPutsTheEsphomeAreaFirstThenTheMostUsed() {
+        val areas = listOf(Area("k", "home", "Kitchen", "kitchen"), Area("l", "home", "Living room"), Area("b", "home", "Bedroom"), Area("o", "office", "Desk"))
+        val devices = listOf(dev("me", "home"), dev("a", "home", "l"), dev("b", "home", "l"), dev("c", "home", "b"), dev("d", "office", "o"), dev("e", "home"))
+        val reported = mapOf("e" to "Kitchen")
+        // The device's own ESPHome area first, then by use (Living room 2, Bedroom 1; Kitchen is already listed).
+        assertEquals(listOf("k", "l", "b"), Areas.suggested(areas, devices, "home", "me", "kitchen", reported::get, 3).map { it.id })
+        assertEquals(listOf("k"), Areas.suggested(areas, devices, "home", "me", "kitchen", reported::get, 1).map { it.id })
+        // Unknown ESPHome area: only used areas, ties by name; the device itself and other locations are not counted.
+        assertEquals(listOf("l", "b", "k"), Areas.suggested(areas, devices, "home", "me", null, reported::get, 5).map { it.id })
+        assertTrue(Areas.suggested(areas, devices, "home", "me", "kitchen", reported::get, 0).isEmpty())
+        assertEquals(listOf("o"), Areas.suggested(areas, devices, "office", "x", null, reported::get, 3).map { it.id })
+    }
+
+    @Test fun searchIgnoresCaseAndSpaces() {
+        assertTrue(Areas.matchesQuery("Living room", "  LIVING  r"))
+        assertTrue(Areas.matchesQuery("Kitchen", ""))
+        assertFalse(Areas.matchesQuery("Kitchen", "bed"))
+    }
+
     @Test fun matchingIgnoresCaseAndSpacesAndStaysInsideTheLocation() {
         val areas = listOf(Area("k", "home", "Kitchen", "kitchen"), Area("o", "office", "Living room"))
         assertEquals("k", Areas.matching(areas, "home", "  KITCHEN ")?.id)

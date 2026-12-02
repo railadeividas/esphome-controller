@@ -533,7 +533,7 @@ private fun FinishStep(
             onDismissRequest = { newLocation = null }, title = { Text("New location") },
             text = { OutlinedTextField(text, { newLocation = it }, label = { Text("Name") }, singleLine = true) },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = {
-                store.addLocation(text); locationId = store.locations.lastOrNull { it.name == text.trim() }?.id; newLocation = null
+                locationId = store.addLocation(text); newLocation = null
             }) { Text("Add") } },
             dismissButton = { TextButton(onClick = { newLocation = null }) { Text("Cancel") } },
         )

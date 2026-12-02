@@ -61,6 +61,8 @@ fun AppListRow(
     onClick: (() -> Unit)? = null, chevron: Boolean = false, summaryIsError: Boolean = false,
     /** Shows the end of [summary] (e.g. "Connected") in this colour, the rest stays muted. */
     summaryHighlight: Pair<String, Color>? = null,
+    /** Title colour for a destructive row (`colorScheme.error`); null keeps the normal text colour. */
+    titleColor: Color? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -70,7 +72,7 @@ fun AppListRow(
         leading()
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = titleColor ?: Color.Unspecified)
             if (!summary.isNullOrBlank()) Text(
                 summaryHighlight?.takeIf { !summaryIsError && summary.endsWith(it.first) }?.let { (part, color) ->
                     buildAnnotatedString { append(summary.dropLast(part.length)); withStyle(SpanStyle(color = color)) { append(part) } }

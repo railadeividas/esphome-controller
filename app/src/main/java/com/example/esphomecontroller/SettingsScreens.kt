@@ -444,6 +444,14 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
                 SettingsRow(Icons.Default.Done, DevicesColor, "After adding a device", d.afterAdding.label, onClick = { choosing = "after" }, chevron = true)
             }
         }
+        item { PageSectionTitle("Edit device", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Search, DevicesColor, "Search in location and area lists", searchFromLabel(d.searchFrom), onClick = { choosing = "search" }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Star, DevicesColor, "Suggested areas", suggestedLabel(d.suggestedAreas), onClick = { choosing = "suggested" }, chevron = true)
+            }
+        }
         item { PageSectionTitle("Errors", Modifier.padding(top = GroupGap)) }
         item {
             SettingsGroup {
@@ -459,9 +467,14 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
         "lock" -> ChoiceDialog("Ask before lock actions", LockConfirm.entries.map { it to it.label }, d.lockConfirm, { choosing = null }) { set(d.copy(lockConfirm = it)) }
         "grouping" -> ChoiceDialog("Group devices", DeviceGrouping.entries.map { it to it.label }, d.grouping, { choosing = null }) { set(d.copy(grouping = it)) }
         "after" -> ChoiceDialog("After adding a device", AfterAdding.entries.map { it to it.label }, d.afterAdding, { choosing = null }) { set(d.copy(afterAdding = it)) }
+        "search" -> ChoiceDialog("Search in lists", DeviceSettings.SEARCH_FROM_CHOICES.map { it to searchFromLabel(it) }, d.searchFrom, { choosing = null }) { set(d.copy(searchFrom = it)) }
+        "suggested" -> ChoiceDialog("Suggested areas", DeviceSettings.SUGGESTED_CHOICES.map { it to suggestedLabel(it) }, d.suggestedAreas, { choosing = null }) { set(d.copy(suggestedAreas = it)) }
         "errors" -> ChoiceDialog("Failed command message", ErrorDuration.entries.map { it to it.label }, d.errorDuration, { choosing = null }) { set(d.copy(errorDuration = it)) }
     }
 }
+
+private fun searchFromLabel(n: Int) = when (n) { 0 -> "Never"; 1 -> "Always"; else -> "From $n items" }
+private fun suggestedLabel(n: Int) = when (n) { 0 -> "None"; 1 -> "The best match first"; else -> "Up to $n first: the ESPHome area, then the most used" }
 
 @Composable
 private fun DeviceToggle(icon: ImageVector, title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) =
