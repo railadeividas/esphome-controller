@@ -14,6 +14,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 
@@ -312,3 +313,15 @@ object EspHomeLogColors {
 @Composable fun logChipBorder(shown: Boolean, levelColour: Color) = LocalAppColors.current.let { c ->
     BorderStroke(1.dp, if (shown) levelColour.copy(alpha = 0.5f) else c.cardLine)
 }
+
+/**
+ * Test connection button: a plain outlined button until tested, then the result word in its status colour
+ * ([AppPalette.online] or error) on a soft tint of it; [status] is null before a result.
+ */
+@Composable fun testButtonColors(status: Color?) = LocalAppColors.current.let { c ->
+    if (status == null) ButtonDefaults.outlinedButtonColors()
+    else ButtonDefaults.outlinedButtonColors(containerColor = lerp(c.card, status, if (c.dark) 0.16f else 0.12f), contentColor = status)
+}
+
+@Composable fun testButtonBorder(status: Color?, enabled: Boolean) =
+    if (status == null) ButtonDefaults.outlinedButtonBorder(enabled) else BorderStroke(1.dp, lerp(LocalAppColors.current.card, status, 0.5f))

@@ -27,6 +27,25 @@ sealed interface ProbeResult {
     data class Failure(val kind: ProbeFailure, val message: String) : ProbeResult
 }
 
+/** A failed test in a few words, for the Test connection button ("Failed · wrong key"). */
+fun probeShortReason(kind: ProbeFailure): String = when (kind) {
+    ProbeFailure.UNREACHABLE, ProbeFailure.TIMEOUT -> "no answer"
+    ProbeFailure.KEY_REJECTED -> "wrong key"
+    ProbeFailure.ENCRYPTION_REQUIRED -> "encryption required"
+    ProbeFailure.ENCRYPTION_NOT_ENABLED -> "no encryption key"
+    ProbeFailure.OTHER -> "error"
+}
+
+/** A failed test in one short sentence, without addresses, for the line under Edit device's Test connection row. */
+fun probeReason(kind: ProbeFailure): String = when (kind) {
+    ProbeFailure.UNREACHABLE -> "The device did not answer"
+    ProbeFailure.TIMEOUT -> "The device did not answer in time"
+    ProbeFailure.KEY_REJECTED -> "The encryption key is wrong"
+    ProbeFailure.ENCRYPTION_REQUIRED -> "The device requires encryption"
+    ProbeFailure.ENCRYPTION_NOT_ENABLED -> "The device has no encryption key"
+    ProbeFailure.OTHER -> "The connection failed"
+}
+
 /** User-facing explanation and suggested fix for a failed test connection. */
 fun probeMessage(kind: ProbeFailure, detail: String = ""): String = when (kind) {
     ProbeFailure.UNREACHABLE -> "Could not reach the device. Check the address, port and that the phone is on the same network."

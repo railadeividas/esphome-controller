@@ -233,18 +233,17 @@ private val CONNECT_MODES = listOf(
 
 private sealed interface ConnectState {
     data object Input : ConnectState
-    data class Working(val stage: ProbeStage?) : ConnectState
-    data class Problem(val message: String, val unreachable: Boolean, val stage: ProbeStage?) : ConnectState
     /** Ready to name and place the device; [result] is null when it was added without a test (web server or Add anyway). */
     data class Done(val result: ProbeResult.Success?) : ConnectState
 }
 
 /**
  * Adding one device, laid out like Edit device (cards of rows, shared parts in DeviceForm.kt): step 1 asks only what
- * the device needs (its key, or a confirmation that it is not encrypted) in the Connection card, with the address in
- * its own card, tests the connection and shows real progress; step 2 shows what was found and asks for the name,
- * location and area, and the dashboard. Nothing falls back to a weaker connection without the user choosing it: an
- * unencrypted device always needs the "I understand" tick, and the web server is only used when picked as the type.
+ * the device needs (its key, or credentials) in the Connection card, with the address in its own card, and ends with a
+ * gate: the "I understand" tick for an unencrypted connection, Test connection, then Continue, which unlocks only after
+ * a test of exactly these settings passed (the web server has no handshake to test, so it needs only the tick). Step 2
+ * shows what was found and asks for the name, location and area, and the dashboard. Nothing falls back to a weaker
+ * connection without the user choosing it, and the web server is only used when picked as the type.
  */
 @Composable
 fun ConnectDeviceScreen(
@@ -271,20 +270,22 @@ fun ConnectDeviceScreen(
     var follow by remember(candidate) { mutableStateOf(candidate.followDiscovery) }
     var username by remember(candidate) { mutableStateOf("") }
     var password by remember(candidate) { mutableStateOf("") }
-    var allowUntested by remember(candidate) { mutableStateOf(false) }
     var state by remember(candidate) { mutableStateOf<ConnectState>(ConnectState.Input) }
-    // Test connection: a successful test of exactly these settings lets Connect go straight to step 2.
-    var testing by remember(candidate) { mutableStateOf(false) }
     var infoOpen by remember(candidate) { mutableStateOf(true) }
-    var tested by remember(candidate) { mutableStateOf<Pair<String, ProbeResult.Success>?>(null) }
-    var testProblem by remember(candidate) { mutableStateOf<Pair<String, String>?>(null) }
+    // The last test: the settings it was made with, its state and, when it passed, what it found. Continue unlocks
+    // only after a passed test of exactly the current settings.
+    var test by remember(candidate) { mutableStateOf<Triple<String, TestState, ProbeResult.Success?>?>(null) }
+    // Settings of a test that found nothing: those can be added anyway, to connect once the device is online.
+    var unreachable by remember(candidate) { mutableStateOf<String?>(null) }
+    // Why the gate cannot go on (incomplete settings), under the buttons.
+    var hint by remember(candidate) { mutableStateOf<String?>(null) }
     val web = mode == "web"
     val encryptedTooOld = mode == "encrypted" && Build.VERSION.SDK_INT < 33
 
     fun endpoint() = parseEndpoint(host, port)
     fun pick(newMode: String) {
         if ((newMode == "web") != web) port = when { newMode == "web" && port == NATIVE_PORT.toString() -> WEB_PORT.toString(); newMode != "web" && port == WEB_PORT.toString() -> NATIVE_PORT.toString(); else -> port }
-        mode = newMode; confirmed = false; note = null; keyError = null
+        mode = newMode; confirmed = false; note = null; keyError = null; hint = null
     }
 
     /** What is missing before connecting, or null when ready. */
@@ -298,63 +299,49 @@ fun ConnectDeviceScreen(
     }
 
     /** What a test result belongs to: the settings it was made with. */
-    fun settingsKey() = listOf(mode, host, port, key).joinToString("|")
+    fun settingsKey() = listOf(mode, host, port, key, username, password).joinToString("|")
+    val current = settingsKey()
+    val testState = test?.takeIf { it.first == current }?.second ?: TestState.Idle
+    val passed = test?.takeIf { it.first == current && it.second == TestState.Passed }?.third
+    val needsTick = (mode == "plain" || web) && !confirmed
+
+    /** A key problem goes under the key field, anything else under the buttons. */
+    fun complain(problem: String) { if (mode == "encrypted" && endpoint() != null && !encryptedTooOld) keyError = problem else hint = problem }
 
     fun test() {
-        // A test that cannot start says why under its own row, not in a card further up.
-        missing()?.let { if (mode == "encrypted" && endpoint() != null) keyError = it else testProblem = settingsKey() to it; return }
+        missing()?.let { complain(it); return }
         val e = endpoint()!!
         val probeKey = if (mode == "encrypted") decodeNoiseKey(key) else null
         val tried = mode
-        val forSettings = settingsKey()
-        keyError = null; testing = true; testProblem = null
+        val forSettings = current
+        keyError = null; hint = null; unreachable = null
+        test = Triple(forSettings, TestState.Testing, null)
         scope.launch {
             val result = withContext(Dispatchers.IO) { probeNative(e.host, e.port, probeKey, connectTimeoutMs = store.connection.connectTimeoutMs) }
-            testing = false
+            test = Triple(forSettings, if (result is ProbeResult.Failure) TestState.Failed(result.kind) else TestState.Passed, result as? ProbeResult.Success)
             when (val step = afterProbe(tried, result)) {
-                is ProbeStep.Connected -> tested = forSettings to step.result
+                is ProbeStep.Connected, is ProbeStep.Failed -> Unit
                 is ProbeStep.Ask -> {
+                    // The device told the app what it needs: switch to it (which clears this result) and say why.
                     if (step.mode != mode) pick(step.mode)
-                    keyError = step.keyError; note = step.note; step.lookup?.let { lookup = it }
+                    keyError = step.keyError; note = step.note
+                    // A device found without a key is unencrypted: that test already passed for the new type.
+                    step.lookup?.let { lookup = it; test = Triple(settingsKey(), TestState.Passed, it) }
                 }
-                is ProbeStep.Unreachable -> testProblem = forSettings to step.message
-                is ProbeStep.Failed -> testProblem = forSettings to step.message
+                is ProbeStep.Unreachable -> unreachable = forSettings
             }
         }
     }
 
-    fun connect() {
-        missing()?.let { if (mode == "encrypted") keyError = it else note = it; return }
-        val e = endpoint()!!
-        keyError = null
-        tested?.takeIf { it.first == settingsKey() }?.let { state = ConnectState.Done(it.second); return }
+    fun next() {
+        missing()?.let { complain(it); return }
         // The web server has no handshake to test here; its first session reports problems on the device page.
         if (web) { state = ConnectState.Done(null); return }
-        // A lookup without a key already proved the unencrypted connection works.
-        lookup?.takeIf { mode == "plain" && host == candidate.host && port == candidate.port.toString() }?.let { state = ConnectState.Done(it); return }
-        val probeKey = if (mode == "encrypted") decodeNoiseKey(key) else null
-        val tried = mode
-        state = ConnectState.Working(null)
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                probeNative(e.host, e.port, probeKey, connectTimeoutMs = store.connection.connectTimeoutMs, onStage = { s -> scope.launch { (state as? ConnectState.Working)?.let { state = ConnectState.Working(s) } } })
-            }
-            val stage = (state as? ConnectState.Working)?.stage
-            state = when (val step = afterProbe(tried, result)) {
-                is ProbeStep.Connected -> ConnectState.Done(step.result)
-                is ProbeStep.Ask -> {
-                    if (step.mode != mode) pick(step.mode)
-                    keyError = step.keyError; note = step.note; step.lookup?.let { lookup = it }
-                    ConnectState.Input
-                }
-                is ProbeStep.Unreachable -> ConnectState.Problem(step.message, unreachable = true, stage = null)
-                is ProbeStep.Failed -> ConnectState.Problem(step.message, unreachable = false, stage = stage)
-            }
-        }
+        passed?.let { state = ConnectState.Done(it) } ?: run { hint = "Test the connection first." }
     }
 
     fun addUntested() {
-        missing()?.let { if (mode == "encrypted") keyError = it else note = it; return }
+        missing()?.let { complain(it); return }
         state = ConnectState.Done(null)
     }
 
@@ -389,36 +376,6 @@ fun ConnectDeviceScreen(
         }
         DeviceInfoCard(candidateFacts(shown), infoOpen) { infoOpen = !infoOpen }
 
-        when (val s = state) {
-            is ConnectState.Working, is ConnectState.Problem -> {
-                val stage = (s as? ConnectState.Working)?.stage ?: (s as? ConnectState.Problem)?.stage
-                val steps = listOf(
-                    ProgressStep("Reaching the device", host),
-                    ProgressStep(if (mode == "encrypted") "Checking the encryption key" else "Opening the connection"),
-                    ProgressStep("Reading its controls", "Lights, switches and sensors"),
-                )
-                val current = when (stage) { null -> 0; ProbeStage.REACHED -> 1; ProbeStage.HANDSHAKE_DONE, ProbeStage.LISTING -> 2 }
-                PageSectionTitle("Connecting", Modifier.padding(top = GroupGap))
-                AppCard {
-                    Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(PageGap)) {
-                        ProgressSteps(steps, current, failed = s is ConnectState.Problem)
-                        if (s is ConnectState.Problem) Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                if (s is ConnectState.Problem) {
-                    Button(onClick = ::connect, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
-                    if (s.unreachable) OutlinedButton(onClick = {
-                        if (mode == null) { pick("encrypted"); note = "Choose how the device connects, then add it without testing." }
-                        allowUntested = true; state = ConnectState.Input
-                        if (missing() == null) addUntested()
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Add anyway, connect when it's online") }
-                    TextButton(onClick = { state = ConnectState.Input }) { Text("Change connection settings") }
-                } else OutlinedButton(onClick = { state = ConnectState.Input }) { Text("Cancel") }
-                return@Column
-            }
-            else -> Unit
-        }
-
         note?.let { NoteRow(Icons.Default.Info, it) }
 
         // Connection: type, then only what that type needs.
@@ -433,42 +390,13 @@ fun ConnectDeviceScreen(
                     visualTransformation = PasswordVisualTransformation(),
                     supportingText = { Text(keyError ?: "From api: encryption: key: in its ESPHome configuration, 44 characters ending in =") },
                     trailingIcon = { IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { key = it; keyError = null } }) { Icon(Icons.Default.ContentPaste, contentDescription = "Paste key") } },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { test() }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = CardPadding).padding(bottom = 8.dp),
                 )
                 web -> Column(Modifier.padding(start = CardPadding, end = CardPadding, bottom = CardPadding), verticalArrangement = Arrangement.spacedBy(PageGap)) {
                     OutlinedTextField(username, { username = it }, label = { Text("Username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(password, { password = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 }
-            }
-            if (mode == "plain" || web) {
-                RowDivider()
-                UnencryptedConfirmation(
-                    if (web) "The web server uses plain HTTP. Others on this Wi-Fi can see and control the device, and see the password if you use one."
-                    else "Others on this Wi-Fi can see and control this device." + if (candidate.advert == EncryptionAdvert.AVAILABLE) " You can add an encryption key to its configuration later." else "",
-                    confirmed,
-                ) {
-                    confirmed = it
-                    if (it && note?.startsWith("Tick") == true) note = null
-                    if (it && testProblem?.second?.startsWith("Tick") == true) testProblem = null
-                }
-            }
-            if (!web) {
-                RowDivider()
-                val current = settingsKey()
-                val ok = tested?.takeIf { it.first == current }?.second
-                val problem = testProblem?.takeIf { it.first == current }?.second
-                AppListRow(
-                    "Test connection",
-                    when {
-                        testing -> "Connecting to the device…"
-                        ok != null -> (if (ok.encrypted) "Connected securely" else "Connected without encryption") + " · ${ok.info.entityCount} controls and sensors"
-                        problem != null -> problem
-                        else -> "Connects once without adding the device"
-                    },
-                    leading = { CircleIcon(Icons.Default.NetworkCheck, ConnectionIconColor) },
-                    onClick = if (!testing && !encryptedTooOld) ::test else null, summaryIsError = problem != null && !testing && ok == null,
-                ) { if (testing) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), strokeWidth = 2.dp) }
             }
         }
 
@@ -480,29 +408,37 @@ fun ConnectDeviceScreen(
             hostEnabled = !(follow && candidate.followDiscovery),
         )
 
-        Button(onClick = ::connect, enabled = !encryptedTooOld, modifier = Modifier.fillMaxWidth().padding(top = GroupGap)) { Text(if (web) "Continue" else "Connect") }
-        if (allowUntested && !web) OutlinedButton(onClick = ::addUntested, modifier = Modifier.fillMaxWidth()) { Text("Add without testing") }
+        // The gate: the tick (unencrypted only), Test connection, then Continue once a test of these settings passed.
+        val tick = mode == "plain" || web
+        if (tick) UnencryptedConfirmation(
+            if (web) "The web server uses plain HTTP. Others on this Wi-Fi can see and control the device, and see the password if you use one."
+            else "Others on this Wi-Fi can see and control this device.",
+            confirmed, Modifier.padding(top = GroupGap),
+        ) { confirmed = it; if (it) hint = null }
+        if (!web) TestConnectionButton(testState, enabled = !encryptedTooOld && !needsTick, onClick = ::test, modifier = if (tick) Modifier else Modifier.padding(top = GroupGap))
+        Button(
+            onClick = ::next, enabled = !encryptedTooOld && !needsTick && (web || passed != null),
+            modifier = Modifier.fillMaxWidth().then(if (web && !tick) Modifier.padding(top = GroupGap) else Modifier),
+        ) { Text("Continue") }
+        hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        if (!web && unreachable == current && testState is TestState.Failed)
+            TextButton(onClick = ::addUntested, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Add anyway, connect when it's online") }
     }
 
     if (choosingType) ConnectionTypeDialog(CONNECT_MODES, selected = mode, onPick = { pick(it); choosingType = false }, onDismiss = { choosingType = false })
 }
 
-/** The explanation and the tick every unencrypted connection needs before it is used, inside the Connection card. */
+/** The tick every unencrypted connection needs before it is tested or used, in its own card above the gate's buttons. */
 @Composable
-private fun UnencryptedConfirmation(text: String, confirmed: Boolean, onConfirm: (Boolean) -> Unit) =
-    Column(Modifier.padding(start = CardPadding, end = CardPadding, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(GroupGap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(Icons.Default.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column {
-                Text("Not encrypted", style = MaterialTheme.typography.titleSmall)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Row(Modifier.fillMaxWidth().clickable { onConfirm(!confirmed) }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = confirmed, onCheckedChange = onConfirm)
-            Text("I understand, connect without encryption", style = MaterialTheme.typography.bodyMedium)
+private fun UnencryptedConfirmation(text: String, confirmed: Boolean, modifier: Modifier, onConfirm: (Boolean) -> Unit) = AppCard(modifier) {
+    Row(Modifier.fillMaxWidth().clickable { onConfirm(!confirmed) }.padding(start = 4.dp, end = CardPadding, top = 4.dp, bottom = 12.dp)) {
+        Checkbox(checked = confirmed, onCheckedChange = onConfirm)
+        Column(Modifier.padding(start = 4.dp, top = 12.dp)) {
+            Text("I understand, connect without encryption", style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
 
 @Composable
 private fun NoteRow(icon: ImageVector, text: String) = AppCard {

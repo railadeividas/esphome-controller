@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
@@ -26,6 +27,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.esphomecontroller.api.ProbeFailure
+import com.example.esphomecontroller.api.probeReason
+import com.example.esphomecontroller.api.probeShortReason
 
 /*
  * Parts shared by Edit device and Add device: every group is an AppCard of AppListRows; location and area are picked
@@ -243,4 +247,58 @@ fun AddressCard(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp))
     }
     extra()
+}
+
+/** Where a Test connection stands: only success or failure is shown, never what the device reported. */
+sealed interface TestState {
+    data object Idle : TestState
+    data object Testing : TestState
+    data object Passed : TestState
+    /** [kind] is null when the test could not start (the settings are incomplete). */
+    data class Failed(val kind: ProbeFailure?) : TestState
+}
+
+/**
+ * Add device's Test connection button: outlined, then "Testing…", then the result word in its status colour
+ * ("Works", or "Failed · wrong key"); tapping it again tests again.
+ */
+@Composable
+fun TestConnectionButton(state: TestState, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val status = when (state) { TestState.Passed -> LocalAppColors.current.online; is TestState.Failed -> MaterialTheme.colorScheme.error; else -> null }
+    OutlinedButton(
+        onClick = { if (state != TestState.Testing) onClick() }, enabled = enabled, modifier = modifier.fillMaxWidth(),
+        colors = testButtonColors(status), border = testButtonBorder(status, enabled),
+    ) {
+        when (state) {
+            TestState.Idle -> Text("Test connection")
+            TestState.Testing -> {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                Spacer(Modifier.width(8.dp)); Text("Testing…")
+            }
+            TestState.Passed -> Text("Works")
+            is TestState.Failed -> Text(state.kind?.let { "Failed · ${probeShortReason(it)}" } ?: "Failed")
+        }
+    }
+}
+
+/**
+ * Edit device's Test connection: an action card built like Remove device, in the primary colour. The result sits at
+ * the end of the row; a failure adds its reason on a line under the whole row.
+ */
+@Composable
+fun TestConnectionCard(state: TestState, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = AppCard(modifier) {
+    val primary = MaterialTheme.colorScheme.primary
+    AppListRow("Test connection", null, leading = { CircleIcon(Icons.Default.NetworkCheck, primary) },
+        onClick = if (enabled && state != TestState.Testing) onClick else null, titleColor = primary) {
+        when (state) {
+            TestState.Idle -> Unit
+            TestState.Testing -> CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), strokeWidth = 2.dp)
+            TestState.Passed -> Text("Works", style = MaterialTheme.typography.labelLarge, color = LocalAppColors.current.online, modifier = Modifier.padding(end = 8.dp))
+            is TestState.Failed -> Text("Failed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 8.dp))
+        }
+    }
+    (state as? TestState.Failed)?.kind?.let {
+        Text(probeReason(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = CardPadding, end = CardPadding, bottom = 14.dp))
+    }
 }

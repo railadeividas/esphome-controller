@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
@@ -44,14 +43,13 @@ private fun isWebMode(mode: String) = mode == "web" || mode == "web_auth"
 private sealed interface SetupStatus {
     data object None : SetupStatus
     data class Busy(val text: String) : SetupStatus
-    data class Tested(val result: ProbeResult, val offerSaveAnyway: Boolean = false) : SetupStatus
     data class Message(val text: String, val isError: Boolean) : SetupStatus
 }
 
 /**
  * Edits a device. The settings are tested before saving, and nothing ever falls back to a weaker mode silently.
- * Every group is a card (Device, Place, Connection, Address, Remove); location and area are picked in bottom sheets
- * that offer search once the lists are long (Settings › Devices).
+ * Every group is a card (Device, Place, Connection, Address, Test connection, Remove); location and area are picked in
+ * bottom sheets that offer search once the lists are long (Settings › Devices). A test shows only whether it worked.
  */
 @Composable
 fun DeviceSetupScreen(
@@ -94,7 +92,11 @@ fun DeviceSetupScreen(
     var areaChoice by remember(device.id) { mutableStateOf(device.areaChoice) }
     var choosingType by remember { mutableStateOf(false) }
     var status by remember(device.id) { mutableStateOf<SetupStatus>(SetupStatus.None) }
-    val busy = status is SetupStatus.Busy
+    // The last test and the settings it was made with; it is shown only while the settings stay the same.
+    var test by remember(device.id) { mutableStateOf<Pair<String, TestState>?>(null) }
+    var saveAnyway by remember(device.id) { mutableStateOf<ProbeFailure?>(null) }
+    val testing = test?.second == TestState.Testing
+    val busy = status is SetupStatus.Busy || testing
 
     // Types matching the advertisement come first in the connection dialog.
     val primary = when (discovered?.encryption) {
@@ -123,6 +125,10 @@ fun DeviceSetupScreen(
         }
     }
 
+    /** What a test result belongs to: the connection settings it was made with. */
+    fun settingsKey() = listOf(mode, host, port, key, username, password).joinToString("|")
+    val testState = test?.takeIf { it.first == settingsKey() }?.second ?: TestState.Idle
+
     fun commit() {
         val e = endpoint() ?: return
         try {
@@ -143,10 +149,13 @@ fun DeviceSetupScreen(
         val e = endpoint() ?: return
         val probeKey = probeKey()
         if (mode == "encrypted" && probeKey == null) { status = SetupStatus.Message("Enter the device's encryption key.", true); return }
-        status = SetupStatus.Busy("Connecting to the device…")
+        val forSettings = settingsKey()
+        status = SetupStatus.None
+        test = forSettings to TestState.Testing
         scope.launch {
             val result = withContext(Dispatchers.IO) { probeNative(e.host, e.port, probeKey) }
-            status = SetupStatus.Tested(result, offerSaveAnyway && result is ProbeResult.Failure)
+            test = forSettings to when (result) { is ProbeResult.Success -> TestState.Passed; is ProbeResult.Failure -> TestState.Failed(result.kind) }
+            if (result is ProbeResult.Failure && offerSaveAnyway) saveAnyway = result.kind
             if (afterSuccess && result is ProbeResult.Success) commit()
         }
     }
@@ -171,11 +180,12 @@ fun DeviceSetupScreen(
                 is ProbeResult.Success -> {
                     if (name.isBlank()) name = result.info.displayName
                     mode = "plain"
-                    status = SetupStatus.Tested(result)
+                    status = SetupStatus.None
+                    test = settingsKey() to TestState.Passed
                 }
                 is ProbeResult.Failure -> {
                     if (result.kind == ProbeFailure.ENCRYPTION_REQUIRED) { mode = "encrypted"; status = SetupStatus.Message("This device uses encryption. Enter its key, then add it.", false) }
-                    else status = SetupStatus.Tested(result)
+                    else { status = SetupStatus.None; test = settingsKey() to TestState.Failed(result.kind) }
                 }
             }
         }
@@ -201,7 +211,7 @@ fun DeviceSetupScreen(
             areas, espArea, createdWhen = "save", onCreateArea, onCreateLocation, suggestedAreas,
         )
 
-        // Connection: type, credentials and a test.
+        // Connection: type and credentials. The test is its own card at the end.
         PageSectionTitle("Connection", Modifier.padding(top = GroupGap))
         AppCard {
             val (modeLabel, modeDescription) = MODE_LABELS[mode] ?: ("Connection type" to "Choose how the app connects")
@@ -224,15 +234,7 @@ fun DeviceSetupScreen(
                     OutlinedTextField(password, { password = it }, label = { Text(if (webCredentials != null) "New password (leave empty to keep)" else "Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
-            if (!isWebMode(mode)) {
-                RowDivider()
-                AppListRow(
-                    "Test connection", "Connects once without saving",
-                    leading = { CircleIcon(Icons.Default.NetworkCheck, ConnectionIconColor) },
-                    onClick = if (!busy && mode.isNotBlank()) { { validate()?.let { status = SetupStatus.Message(it, true) } ?: runProbe(afterSuccess = false, offerSaveAnyway = false) } } else null,
-                ) { if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), strokeWidth = 2.dp) }
-            }
-            SetupStatusView(status, onSaveAnyway = ::commit)
+            SetupStatusView(status)
         }
 
         // Address: where the device is reached.
@@ -250,10 +252,25 @@ fun DeviceSetupScreen(
             }
         }
 
-        if (onRemove != null) AppCard(Modifier.padding(top = GroupGap)) {
+        // Test connection: an action like Remove device, testing the unsaved settings. The web server has no handshake to test.
+        if (!isWebMode(mode)) TestConnectionCard(testState, enabled = !busy && mode.isNotBlank(), modifier = Modifier.padding(top = GroupGap), onClick = {
+            validate()?.let { status = SetupStatus.Message(it, true) } ?: runProbe(afterSuccess = false, offerSaveAnyway = false)
+        })
+
+        if (onRemove != null) AppCard(Modifier.padding(top = if (isWebMode(mode)) GroupGap else 0.dp)) {
             AppListRow("Remove device", "Also deletes its saved keys and controls", leading = { CircleIcon(Icons.Default.Delete, MaterialTheme.colorScheme.error) },
                 onClick = onRemove, titleColor = MaterialTheme.colorScheme.error)
         }
+    }
+
+    saveAnyway?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { saveAnyway = null },
+            title = { Text("Connection failed") },
+            text = { Text("${probeReason(kind)}. Save these settings anyway?") },
+            confirmButton = { TextButton(onClick = { saveAnyway = null; commit() }) { Text("Save anyway") } },
+            dismissButton = { TextButton(onClick = { saveAnyway = null }) { Text("Cancel") } },
+        )
     }
 
     if (choosingType) ConnectionTypeDialog(
@@ -265,27 +282,14 @@ fun DeviceSetupScreen(
     )
 }
 
-/** The result of a test, a lookup or a validation message, shown at the end of the Connection card. */
+/** A validation or lookup message, shown at the end of the Connection card. Test results are on the Test connection card. */
 @Composable
-private fun SetupStatusView(status: SetupStatus, onSaveAnyway: () -> Unit) {
+private fun SetupStatusView(status: SetupStatus) {
     val padding = Modifier.padding(start = ListTextInset, end = CardPadding, bottom = 14.dp)
     when (status) {
         SetupStatus.None -> Unit
         is SetupStatus.Busy -> Text(status.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = padding)
         is SetupStatus.Message -> Text(status.text, color = if (status.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, modifier = padding)
-        is SetupStatus.Tested -> Column(padding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            when (val r = status.result) {
-                is ProbeResult.Success -> {
-                    Text(if (r.encrypted) "Connected securely" else "Connected without encryption", style = MaterialTheme.typography.titleSmall)
-                    Text(listOf(r.info.displayName, r.info.model, r.info.esphomeVersion.takeIf { it.isNotBlank() }?.let { "ESPHome $it" }).filterNot { it.isNullOrBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${r.info.entityCount} entities", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                is ProbeResult.Failure -> {
-                    Text(r.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    if (status.offerSaveAnyway) TextButton(onClick = onSaveAnyway, contentPadding = PaddingValues(0.dp)) { Text("Save anyway") }
-                }
-            }
-        }
     }
 }
 

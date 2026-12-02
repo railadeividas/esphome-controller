@@ -27,12 +27,12 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 | `primary`, `onPrimary` | same | **The one accent**: sliders, switches on, selected radio/checkbox, text buttons, links (the location row), headings (`PageSectionTitle`; second-level `PageSubTitle`, such as an area inside a location on the Devices tab, uses `onSurfaceVariant`), the chart line and the sensor value in the controls sheet |
 | `primaryContainer`, `onPrimaryContainer` | same, plus `secondaryContainer` | Selected navigation pill, device avatar circle, selected chips, tonal containers |
 | `warm`, `glow` | `tertiary`, `tertiaryContainer` | Icon of an entity that is on, and the soft circle behind it on tiles; on segments of the binary timeline |
-| `online` | | "Connected", the online dot, completed-step ticks in progress lists (`ProgressSteps`) and the "connected" tick when adding a device |
+| `online` | | "Connected", the online dot, completed-step ticks in progress lists (`ProgressSteps`), the "connected" tick when adding a device, and a passed Test connection ("Works" on `TestConnectionButton`, with its tint and border, and on `TestConnectionCard`) |
 | `powerOff`, `powerOffIcon` | `surfaceContainerHighest` | Idle grey: offline dot on device avatars, inactive tracks |
 | `navBackground`, `navLabel`, `navIcon` | | Bottom bar and navigation rail |
 | `sheet`, `scrim` | `surfaceContainerHigh`, `scrim` | Bottom sheets (`AppBottomSheet`) and the dim layer behind them |
 | `settingsIcons[0..4]` | | Glyph colours of the Settings categories (dashboards, locations, appearance, chart, about; logs reuses 1, connections reuses 0, devices reuses 2), drawn on `tonal(colour)` circles; Edit device and Add device (`DeviceForm.kt`: `PlaceIconColor`, `ConnectionIconColor`) reuse them for their rows (place: 1; connection, address and dashboard: 0; the device being added: 2) |
-| | `error` | Errors only: setup errors, failed commands, destructive actions |
+| | `error` | Errors only: setup errors, failed commands, a failed Test connection ("Failed", same places as `online`), destructive actions |
 
 ## 3. Element rules
 
@@ -49,7 +49,7 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 
 ## 4. Component helpers (in `Palette.kt`)
 
-`AppCardShape`, `appCardColors(container)`, `appCardElevation()` (0 dp), `appCardBorder()` (1 dp `cardLine`), `appNavBarItemColors()`, `appNavRailItemColors()`, `AppPalette.tonal(colour)`. Screens never call `CardDefaults.cardColors(...)`, `SliderDefaults.colors(...)`, `NavigationBarItemDefaults.colors(...)` or any other `*Defaults.*colors(...)` themselves: add a helper here instead. Components left at Material defaults (switches, radios, chips, text fields, buttons) already follow the palette through `colorScheme`.
+`AppCardShape`, `appCardColors(container)`, `appCardElevation()` (0 dp), `appCardBorder()` (1 dp `cardLine`), `appNavBarItemColors()`, `appNavRailItemColors()`, `AppPalette.tonal(colour)`, `testButtonColors(status)` and `testButtonBorder(status, enabled)` (Test connection: plain outlined before a result, then the `online` or `error` word on a `lerp` of card and status; results are a coloured word, no check or cross icon). Screens never call `CardDefaults.cardColors(...)`, `SliderDefaults.colors(...)`, `NavigationBarItemDefaults.colors(...)` or any other `*Defaults.*colors(...)` themselves: add a helper here instead. Components left at Material defaults (switches, radios, chips, text fields, buttons) already follow the palette through `colorScheme`.
 
 ## 5. Shape, borders and elevation
 
