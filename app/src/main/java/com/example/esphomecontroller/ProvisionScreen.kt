@@ -54,15 +54,15 @@ private const val BLUETOOTH_SCAN_MS = 30_000L
 private val HeadingButtonTrim = 12.dp
 
 /**
- * Set up a new device: gets a device onto Wi-Fi over Bluetooth (Improv) or with a Wi-Fi Easy Connect (DPP) QR code.
+ * Set up a new device: gets a device onto Wi-Fi over Bluetooth (Improv). The Wi-Fi Easy Connect (DPP) QR code is on
+ * Add device itself ([rememberQrSetup]).
  * The Bluetooth search starts by itself once allowed; after the device joins Wi-Fi the app searches the network for it
- * and continues straight to adding it ([onFound]). A QR setup has no name to look for, so it returns to Add device
- * with a search ([onQrDone]).
+ * and continues straight to adding it ([onFound]).
  */
 @Composable
 fun ProvisionScreen(
     discovered: Map<String, DiscoveredDevice>, scan: ScanControls,
-    onBack: () -> Unit, onFound: (DiscoveredDevice) -> Unit, onQrDone: () -> Unit,
+    onBack: () -> Unit, onFound: (DiscoveredDevice) -> Unit,
 ) {
     val context = LocalContext.current
     val adapter = remember { bluetoothAdapter(context) }
@@ -78,9 +78,7 @@ fun ProvisionScreen(
         Text("For a device that has ESPHome but is not on Wi-Fi yet. Power it on near the phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (adapter != null) BluetoothSection(adapter, onSelect = { selected = it })
         else Text("This phone has no Bluetooth, so devices cannot be set up that way.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        PageSectionTitle("Other ways", Modifier.padding(top = GroupGap))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) QrRow(onQrDone)
-        Text("Not listed? Bluetooth setup needs improv_ble (formerly esp32_improv) in the device's configuration, and a QR code needs wifi: dpp:. A device without ESPHome has to be flashed first.",
+        Text("Not listed? Bluetooth setup needs improv_ble (formerly esp32_improv) in the device's configuration. A device with a Wi-Fi Easy Connect QR code is set up from Add device › Scan its QR code. A device without ESPHome has to be flashed first.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -149,9 +147,16 @@ private fun BluetoothSection(adapter: BluetoothAdapter, onSelect: (ImprovDevice)
     }
 }
 
-/** Wi-Fi Easy Connect: scan the device's DPP QR code, then Android's own setup dialog sends it the phone's current Wi-Fi network. */
+/** [start] opens the QR scanner; [message] is the last problem, shown under the row. */
+class QrSetup(val start: () -> Unit, val message: String?)
+
+/**
+ * Wi-Fi Easy Connect: scan the device's DPP QR code (needs `wifi: dpp:` on the device), then Android's own setup dialog
+ * sends it the phone's current Wi-Fi network; [onDone] runs when Android reports success. Null below Android 10, which
+ * has no Easy Connect.
+ */
 @Composable
-private fun QrRow(onDone: () -> Unit) {
+fun rememberQrSetup(onDone: () -> Unit): QrSetup? {
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     val easyConnect = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -172,10 +177,7 @@ private fun QrRow(onDone: () -> Unit) {
             // Cancelling the scanner is not an error; any other failure (such as missing Google Play services) is.
             .addOnFailureListener { if (it !is com.google.android.gms.common.api.ApiException || it.statusCode != 13) message = "Could not scan: ${it.localizedMessage ?: "scanner unavailable"}." }
     }
-    AppCard {
-        AppListRow("Scan its QR code", "Wi-Fi Easy Connect code on the device's screen or box", leading = { CircleIcon(Icons.Default.QrCodeScanner, MaterialTheme.colorScheme.primary) }, onClick = ::scan, chevron = true)
-    }
-    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) QrSetup(::scan, message) else null
 }
 
 /** The phone's current Wi-Fi name, or null when Android does not share it (no location permission, or Location off). */

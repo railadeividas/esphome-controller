@@ -190,7 +190,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                             manager.secrets, onBack = { adding = AddStep.List }, onAdd = ::added)
                         AddStep.Manual -> ManualAddressScreen(store, onBack = { adding = AddStep.List }, onFound = { adding = AddStep.Connect(it) }, onOpenDevice = { adding = null; selectedDevice = it })
                         AddStep.Provision -> ProvisionScreen(discovered, scan, onBack = { adding = AddStep.List },
-                            onFound = { pick(AddCandidate.from(it)) }, onQrDone = { adding = AddStep.List; scan.start() })
+                            onFound = { pick(AddCandidate.from(it)) })
                     }
                     else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
                         // A different interface yields different entity identities; drop the old cached ones.

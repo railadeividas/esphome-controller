@@ -85,6 +85,8 @@ fun AddDeviceScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val onLan = rememberOnLocalNetwork()
+    // A device set up with a QR code has no name to look for, so search the network for it.
+    val qr = rememberQrSetup(onDone = scan.start)
     val all = discovered.values.sortedBy { it.displayName.lowercase() }
     val available = all.filterNot { store.contains(it.serviceName) }
     val already = if (store.deviceUi.showAddedInSearch) all.filter { store.contains(it.serviceName) } else emptyList()
@@ -101,16 +103,21 @@ fun AddDeviceScreen(
         } else if (onLan && (scan.finished || available.isNotEmpty())) IconButton(onClick = scan.start) { Icon(Icons.Default.Refresh, contentDescription = "Search again") }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(PageGap), contentPadding = pageContentPadding()) {
-        item { PageSectionTitle("Other ways to add") }
         item {
             AppCard {
-                AppListRow("Set up a new device", "Not on Wi-Fi yet: send it your Wi-Fi over Bluetooth or a QR code",
+                AppListRow("Set up a new device", "Not on Wi-Fi yet: send it your Wi-Fi over Bluetooth",
                     leading = { CircleIcon(Icons.Default.Bluetooth, MaterialTheme.colorScheme.primary) }, onClick = onProvision, chevron = true)
                 HorizontalDivider(Modifier.padding(start = ListTextInset), color = MaterialTheme.colorScheme.surfaceVariant)
+                qr?.let {
+                    AppListRow("Scan its QR code", "Wi-Fi Easy Connect code on the device's screen or box",
+                        leading = { CircleIcon(Icons.Default.QrCodeScanner, MaterialTheme.colorScheme.primary) }, onClick = it.start, chevron = true)
+                    HorizontalDivider(Modifier.padding(start = ListTextInset), color = MaterialTheme.colorScheme.surfaceVariant)
+                }
                 AppListRow("Enter an address", "For a device on another network, or one that is not found",
                     leading = { CircleIcon(Icons.Default.Keyboard, MaterialTheme.colorScheme.primary) }, onClick = onManual, chevron = true)
             }
         }
+        qr?.message?.let { m -> item { Text(m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
         item { PageSectionTitle("Found on this network", Modifier.padding(top = GroupGap)) }
         if (!onLan) item {
             MessageCard(Icons.Default.WifiOff, "Not connected to Wi-Fi", "Devices can only be found on the Wi-Fi network they are on. Connect the phone to it, then search.") {
