@@ -274,22 +274,9 @@ fun DeviceSetupScreen(
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
 
-        // Device: what the device advertises, and its name in the app.
+        // Device: its name in the app. Model, version and encryption are on the device page and in the Connection card.
         AppCard {
-            Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(PageGap)) {
-                discovered?.let { d ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(d.displayName, style = MaterialTheme.typography.titleMedium)
-                            if (d.summary.isNotBlank()) Text(d.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            d.project?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Text(encryptionText(d.encryption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        EncryptionIcon(d.encryption)
-                    }
-                }
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(CardPadding))
         }
 
         // Place: a device belongs to the app, in at most one location and one of that location's areas.
@@ -438,13 +425,6 @@ private fun SetupStatusView(status: SetupStatus, onSaveAnyway: () -> Unit) {
             }
         }
     }
-}
-
-fun encryptionText(advert: EncryptionAdvert) = when (advert) {
-    EncryptionAdvert.REQUIRED -> "Encrypted · needs its encryption key"
-    EncryptionAdvert.AVAILABLE -> "Not encrypted · encryption can be enabled on the device"
-    EncryptionAdvert.NONE -> "Not encrypted"
-    EncryptionAdvert.UNKNOWN -> "Encryption unknown"
 }
 
 @Composable
