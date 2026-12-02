@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit device playground</title>
+<style>
+  :root { --panel:#17171d; --line:#2a2a33; --text:#e6e3ee; --muted:#9a96a8; --accent:#ffb547; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0e0e12; color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display:grid; grid-template-columns: 360px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:18px 18px 40px; overflow-y:auto; height:100vh; position:sticky; top:0; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin-bottom:14px; }
+  h2 { font-size:11.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:20px 0 8px; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button, .seg button { background:#22222a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .presets button.on { border-color:var(--accent); color:var(--accent); }
+  .ctl { margin:10px 0; }
+  .ctl label.t { display:block; font-size:12.5px; margin-bottom:5px; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; }
+  .seg button.on { background:var(--accent); color:#2b1a00; border-color:var(--accent); font-weight:600; }
+  .hint { color:var(--muted); font-size:11.5px; margin-top:4px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  input[type=checkbox] { accent-color:var(--accent); width:16px; height:16px; }
+  main { padding:24px; display:flex; flex-direction:column; gap:20px; align-items:center; }
+  .stage { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+  .note { max-width:380px; color:var(--muted); font-size:13px; }
+  .note b { color:var(--text); }
+  .note ul { padding-left:18px; margin:6px 0; }
+  .out { width:min(900px,100%); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .out pre { white-space:pre-wrap; font:12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; margin:8px 0 0; color:#d8d4e4; }
+  .out button { background:var(--accent); color:#2b1a00; border:0; border-radius:8px; padding:7px 14px; font-weight:600; cursor:pointer; }
+
+  /* ---------- phone ---------- */
+  .phone { width:380px; height:800px; border-radius:34px; border:10px solid #050507; background:var(--bg); color:var(--on); position:relative; overflow:hidden; font-family: Roboto, system-ui, sans-serif; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .phone.dark { --bg:#0f1012; --top:#0f1012; --topLine:#1f2125; --card:#191a1d; --cardLine:#25272b; --on:#eeece8; --onv:#a4a19b; --pri:#ffb547; --onPri:#2b1a00; --pcon:#3d2c10; --onPcon:#ffdca6; --div:#25272b; --sheet:#1c1d21; --err:#ffb4ab; --field:#5f5e5a; --scrim:rgba(0,0,0,.62); --chip:#24262a; --icon:#2b2d31; }
+  .phone.light { --bg:#f6f5f2; --top:#f6f5f2; --topLine:#e6e3dc; --card:#ffffff; --cardLine:#ebe8e1; --on:#1c1b19; --onv:#62605b; --pri:#a85f00; --onPri:#fff; --pcon:#ffe1b3; --onPcon:#3a2400; --div:#eeebe5; --sheet:#fff; --err:#ba1a1a; --field:#8a8780; --scrim:rgba(0,0,0,.35); --chip:#efede8; --icon:#f0ede7; }
+  .status { height:28px; display:flex; justify-content:space-between; padding:6px 20px 0; font-size:12px; color:var(--onv); }
+  .hdr { height:58px; display:flex; align-items:center; gap:14px; padding:0 8px 0 14px; border-bottom:1px solid var(--topLine); background:var(--top); }
+  .hdr .x { font-size:20px; width:32px; text-align:center; }
+  .hdr .tt { flex:1; } .hdr .tt b { display:block; font-size:19px; font-weight:500; } .hdr .tt span { font-size:12px; color:var(--onv); }
+  .hdr .save { color:var(--pri); font-weight:600; padding:8px 10px; }
+  .page { position:absolute; top:86px; bottom:0; left:0; right:0; overflow-y:auto; padding:12px 14px 40px; display:flex; flex-direction:column; gap:var(--gap,12px); scrollbar-width:none; }
+  .page::-webkit-scrollbar { display:none; }
+  .sec { color:var(--pri); font-size:14.5px; font-weight:500; margin-top:8px; }
+  .card { background:var(--card); border:1px solid var(--cardLine); border-radius:16px; }
+  .card.pad { padding:14px 16px; }
+  .flat { border:0; background:transparent; border-radius:0; }
+  .field { border:1px solid var(--field); border-radius:6px; padding:15px 14px 11px; position:relative; font-size:15px; }
+  .field i { position:absolute; top:-8px; left:10px; background:var(--fbg,var(--bg)); padding:0 4px; font-size:11px; font-style:normal; color:var(--onv); }
+  .card .field { --fbg:var(--card); }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; }
+  .chip { border:1px solid var(--field); border-radius:8px; padding:6px 12px; font-size:13.5px; color:var(--onv); cursor:pointer; }
+  .chip.on { background:var(--pcon); color:var(--onPcon); border-color:transparent; }
+  .chips.scroll { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin:0 -14px; padding:0 14px; }
+  .chip { white-space:nowrap; }
+  .lrow { display:flex; align-items:center; gap:14px; padding:12px 16px; min-height:60px; cursor:pointer; }
+  .lrow + .lrow, .divtop { border-top:1px solid var(--div); }
+  .card .lrow + .lrow { border-top:0; box-shadow: inset 52px 0 0 var(--card), inset 0 1px 0 var(--div); }
+  .ic { width:36px; height:36px; border-radius:50%; background:var(--icon); display:grid; place-items:center; font-size:16px; flex:none; color:var(--pri); }
+  .lrow .tx { flex:1; min-width:0; } .lrow .tx b { display:block; font-weight:400; font-size:15px; } .lrow .tx span { display:block; font-size:12.5px; color:var(--onv); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lrow .val { color:var(--onv); font-size:13.5px; }
+  .chev { color:var(--onv); font-size:18px; }
+  .lrow.dis { opacity:.45; cursor:default; }
+  .radio { width:18px; height:18px; border-radius:50%; border:2px solid var(--onv); flex:none; position:relative; }
+  .radio.on { border-color:var(--pri); } .radio.on::after { content:""; position:absolute; inset:3px; border-radius:50%; background:var(--pri); }
+  .opt { display:flex; align-items:center; gap:16px; padding:10px 16px; cursor:pointer; font-size:15px; }
+  .opt span.s { display:block; font-size:12px; color:var(--onv); }
+  .tbtn { color:var(--pri); font-weight:500; font-size:14px; padding:8px 0; cursor:pointer; }
+  .obtn { border:1px solid var(--field); color:var(--pri); border-radius:20px; padding:9px 18px; font-weight:500; align-self:flex-start; font-size:14px; }
+  .warn { color:var(--err); font-size:12.5px; }
+  .warnrow { display:flex; gap:10px; align-items:flex-start; padding:10px 16px 12px; color:var(--err); font-size:12.5px; }
+  .red { color:var(--err); }
+  .switch { width:36px; height:20px; border-radius:10px; background:var(--chip); border:2px solid var(--field); position:relative; flex:none; }
+  .switch.on { background:var(--pri); border-color:var(--pri); }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--field); transition:.15s; }
+  .switch.on::after { left:18px; background:var(--onPri); }
+  .seg2 { display:flex; border:1px solid var(--field); border-radius:20px; overflow:hidden; margin:4px 16px 12px; }
+  .seg2 div { flex:1; text-align:center; padding:7px 4px; font-size:12.5px; cursor:pointer; color:var(--onv); }
+  .seg2 div + div { border-left:1px solid var(--field); }
+  .seg2 div.on { background:var(--pcon); color:var(--onPcon); }
+  .dd { position:relative; }
+  .ddmenu { background:var(--sheet); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.35); max-height:220px; overflow-y:auto; margin-top:4px; }
+  .ddmenu div { padding:11px 14px; font-size:14px; cursor:pointer; } .ddmenu div.on { background:var(--pcon); color:var(--onPcon); }
+
+  /* overlays */
+  .scrim { position:absolute; inset:0; background:var(--scrim); display:flex; z-index:5; }
+  .scrim.center { align-items:center; justify-content:center; padding:24px; }
+  .scrim.bottom { align-items:flex-end; }
+  .dlg { background:var(--sheet); border-radius:26px; width:100%; max-height:80%; display:flex; flex-direction:column; padding:20px 0 8px; }
+  .dlg h3 { margin:0 22px 10px; font-weight:400; font-size:21px; }
+  .sheet { background:var(--sheet); border-radius:26px 26px 0 0; width:100%; height:88%; display:flex; flex-direction:column; padding:8px 0 0; }
+  .handle { width:32px; height:4px; border-radius:2px; background:var(--field); margin:4px auto 10px; }
+  .sheet h3 { margin:0 20px 10px; font-weight:500; font-size:18px; }
+  .search { margin:0 16px 8px; background:var(--chip); border-radius:28px; padding:11px 16px; color:var(--onv); font-size:14px; display:flex; gap:10px; }
+  .search input { background:transparent; border:0; outline:0; color:var(--on); font:inherit; flex:1; }
+  .list { overflow-y:auto; flex:1; scrollbar-width:none; }
+  .lhead { font-size:12px; color:var(--pri); padding:12px 22px 4px; font-weight:500; }
+  .dlg .acts { display:flex; justify-content:flex-end; gap:8px; padding:10px 18px 6px; }
+  .newrow { color:var(--pri); padding:12px 22px; font-weight:500; cursor:pointer; border-top:1px solid var(--div); }
+  .tag { font-size:10.5px; background:var(--pcon); color:var(--onPcon); border-radius:4px; padding:1px 6px; margin-left:6px; vertical-align:middle; }
+  .cap { text-align:center; color:var(--muted); font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Edit device</h1>
+  <div class="sub">How the Edit device page could look with many locations and areas. The preview uses power-plug-02 with 15 locations and 20 areas. Tap rows in the preview to open the pickers.</div>
+
+  <h2>Presets</h2>
+  <div class="presets" id="presets"></div>
+
+  <h2>Page structure</h2>
+  <div class="ctl"><label class="t">Grouping</label><div class="seg" data-k="grouping"></div>
+    <div class="hint">Cards everywhere is how Settings already looks (grouped cards, rows with round icons).</div></div>
+  <div class="ctl"><label class="t">Device information</label><div class="seg" data-k="deviceInfo"></div></div>
+
+  <h2>Location</h2>
+  <div class="ctl"><label class="t">Picker</label><div class="seg" data-k="locPicker"></div></div>
+  <h2>Area</h2>
+  <div class="ctl"><label class="t">Picker</label><div class="seg" data-k="areaPicker"></div></div>
+  <div class="ctl"><label class="t">"Same as the device" (ESPHome area)</label><div class="seg" data-k="sameAs"></div>
+    <div class="hint">Switch: a "Use the ESPHome area" switch; turning it off reveals the area row.</div></div>
+
+  <h2>Pickers</h2>
+  <div class="ctl"><div class="row"><label class="t">Show search from N items</label><span id="searchN"></span></div><input type="range" min="0" max="30" data-k="searchFrom"></div>
+  <div class="ctl"><div class="row"><label class="t">Group areas by "suggested" first</label><input type="checkbox" data-k="suggested"></div>
+    <div class="hint">ESPHome area and recently used ones on top of the list.</div></div>
+
+  <h2>Connection</h2>
+  <div class="ctl"><label class="t">Connection type</label><div class="seg" data-k="connPicker"></div></div>
+  <div class="ctl"><label class="t">Advanced (address, port)</label><div class="seg" data-k="advanced"></div></div>
+  <div class="ctl"><label class="t">Test and remove</label><div class="seg" data-k="actions"></div></div>
+
+  <h2>Preview</h2>
+  <div class="ctl"><label class="t">Theme</label><div class="seg" data-k="theme"></div></div>
+  <div class="ctl"><div class="row"><label class="t">Locations in the app</label><span id="locN"></span></div><input type="range" min="1" max="30" data-k="locCount"></div>
+  <div class="ctl"><div class="row"><label class="t">Areas in this location</label><span id="areaN"></span></div><input type="range" min="0" max="40" data-k="areaCount"></div>
+</aside>
+
+<main>
+  <div class="stage">
+    <div>
+      <div class="phone" id="phone"></div>
+      <div class="cap">Live preview · scroll inside the phone</div>
+    </div>
+    <div class="note" id="note"></div>
+  </div>
+  <div class="out">
+    <div class="row"><b>Prompt</b><button id="copy">Copy prompt</button></div>
+    <pre id="prompt"></pre>
+  </div>
+</main>
+
+<script>
+const OPTIONS = {
+  grouping:   [["mixed","Mixed (now)"],["cards","Cards everywhere"],["flat","No cards"]],
+  deviceInfo: [["card","Own card (now)"],["merged","Card with the name"],["header","Header subtitle only"]],
+  locPicker:  [["chips","Chips (now)"],["dialog","Row → dialog"],["sheet","Row → sheet"],["dropdown","Dropdown"],["scrollchips","One row of chips"]],
+  areaPicker: [["radios","Radio list (now)"],["dialog","Row → dialog"],["sheet","Row → sheet"],["dropdown","Dropdown"]],
+  sameAs:     [["option","First option (now)"],["switch","Switch"]],
+  connPicker: [["radios","Radios + link (now)"],["dialog","Row → dialog"],["segmented","Segmented"]],
+  advanced:   [["text","Text button (now)"],["row","Expandable row"],["open","Always shown"]],
+  actions:    [["buttons","Loose buttons (now)"],["rows","Rows in cards"]],
+  theme:      [["light","Light"],["dark","Dark"]],
+};
+const DEFAULTS = { grouping:"mixed", deviceInfo:"card", locPicker:"chips", areaPicker:"radios", sameAs:"option", connPicker:"radios", advanced:"text", actions:"buttons", searchFrom:0, suggested:false, theme:"light", locCount:15, areaCount:20 };
+const PRESETS = {
+  "Current": {},
+  "Recommended": { grouping:"cards", deviceInfo:"merged", locPicker:"sheet", areaPicker:"sheet", sameAs:"option", connPicker:"dialog", advanced:"row", actions:"rows", searchFrom:8, suggested:true },
+  "Settings-like dialogs": { grouping:"cards", deviceInfo:"merged", locPicker:"dialog", areaPicker:"dialog", sameAs:"switch", connPicker:"dialog", advanced:"row", actions:"rows", searchFrom:10, suggested:false },
+  "Compact": { grouping:"cards", deviceInfo:"header", locPicker:"dropdown", areaPicker:"dropdown", sameAs:"option", connPicker:"segmented", advanced:"row", actions:"rows", searchFrom:0 },
+  "Flat with chips": { grouping:"flat", deviceInfo:"header", locPicker:"scrollchips", areaPicker:"sheet", sameAs:"option", connPicker:"radios", advanced:"open", actions:"buttons", searchFrom:8, suggested:true },
+};
+const state = { ...DEFAULTS };
+// Interactive preview state (not part of the prompt)
+const ui = { loc:"Home", area:null /* null = same as device, "" = none */, mode:"plain", advOpen:false, overlay:null, query:"", dd:null };
+let activePreset = "Current";
+
+const LOC_BASE = ["Home","Office","Car","Garage","Cottage","Workshop","Parents","Boat","Studio","Barn"];
+function locations() { const l=[]; for (let i=0;i<state.locCount;i++) l.push(i<LOC_BASE.length && i<3 ? LOC_BASE[i] : (i<3?LOC_BASE[i]:"test"+(i-2))); return l; }
+const AREA_BASE = ["Living room","Kitchen","Bedroom","Bathroom","Hallway","Office","Garage","Garden","Basement","Attic","Kids room","Guest room","Laundry","Balcony","Terrace","Pantry","Stairs","Workshop","Porch","Shed"];
+function areas() { const a=[]; for (let i=0;i<state.areaCount;i++) a.push(i<AREA_BASE.length?AREA_BASE[i]:"Area "+(i+1)); return a.sort((x,y)=>x.localeCompare(y)); }
+const MODES = { encrypted:["Encrypted","Native API with the device's encryption key"], plain:["Unencrypted","Native API without encryption"], web:["Web server","HTTP, no login"], web_auth:["Web server with login","HTTP with username and password"] };
+const RECENT = ["Kitchen","Living room"];
+
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function areaLabel() { return ui.area===null ? "Same as the device" : ui.area==="" ? "No area" : ui.area; }
+function areaSummary() { return ui.area===null ? "ESPHome config sets no area" : null; }
+
+/* ---------- preview ---------- */
+function cardWrap(inner, opts={}) {
+  if (state.grouping==="flat") return `<div class="${opts.pad?'':''}">${inner}</div>`;
+  return `<div class="card ${opts.pad?'pad':''}">${inner}</div>`;
+}
+function sec(t) { return `<div class="sec">${t}</div>`; }
+
+function deviceBlock() {
+  const info = `<div style="display:flex;align-items:center;gap:14px;${state.deviceInfo==='merged'?'padding:14px 16px 4px':''}">
+      <div class="ic" style="width:44px;height:44px;font-size:20px">⏻</div>
+      <div style="flex:1"><b style="font-weight:500;font-size:16px">power-plug-02</b>
+      <div style="font-size:12.5px;color:var(--onv)">BK7231N · cb2s · ESPHome 2026.11.0</div>
+      <div style="font-size:12.5px;color:var(--onv)">Not encrypted</div></div><span style="color:var(--onv)">🔓</span></div>`;
+  const name = `<div class="field"><i>Name</i>power-plug-02</div>`;
+  if (state.deviceInfo==="header") return state.grouping==="flat" ? name : (state.grouping==="cards" ? `<div class="card pad">${name}</div>` : name);
+  if (state.deviceInfo==="merged") {
+    if (state.grouping==="flat") return info.replace('padding:14px 16px 4px','padding:0') + name;
+    return `<div class="card">${info}<div style="padding:12px 16px 16px">${name}</div></div>`;
+  }
+  // own card (now)
+  const infoCard = state.grouping==="flat" ? info : `<div class="card pad">${info}</div>`;
+  return infoCard + (state.grouping==="cards" ? `<div class="card pad">${name}</div>` : name);
+}
+
+function pickerRow(icon, title, value, summary, key, disabled) {
+  return `<div class="lrow ${disabled?'dis':''}" ${disabled?'':`data-open="${key}"`}><div class="ic">${icon}</div><div class="tx"><b>${title}</b><span>${esc(summary||value)}</span></div>${summary?'':''}<span class="chev">›</span></div>`;
+}
+
+function locationBlock() {
+  const locs = ["No location", ...locations()];
+  const cur = ui.loc || "No location";
+  if (state.locPicker==="chips" || state.locPicker==="scrollchips") {
+    const chips = `<div class="chips ${state.locPicker==='scrollchips'?'scroll':''}">${locs.map(l=>`<div class="chip ${l===cur?'on':''}" data-loc="${esc(l)}">${esc(l)}</div>`).join("")}</div>`;
+    return { head: sec("Location"), body: chips, row:false };
+  }
+  if (state.locPicker==="dropdown") {
+    return { head:"", body: ddField("Location", cur, "loc", locs), row:false };
+  }
+  return { head:"", body: pickerRow("⌂","Location",cur,null,"loc"), row:true };
+}
+
+function ddField(label, value, key, items) {
+  const open = ui.dd===key;
+  return `<div class="dd" style="${state.grouping==='flat'?'':'padding:12px 16px'}"><div class="field" data-dd="${key}" style="cursor:pointer;display:flex;justify-content:space-between"><i>${label}</i><span>${esc(value)}</span><span>${open?'▴':'▾'}</span></div>
+    ${open?`<div class="ddmenu">${items.map(it=>`<div class="${it===value?'on':''}" data-pick="${key}" data-v="${esc(it)}">${esc(it)}</div>`).join("")}</div>`:""}</div>`;
+}
+
+function areaBlock() {
+  const noLoc = !ui.loc;
+  const list = areas();
+  if (state.sameAs==="switch") {
+    const on = ui.area===null;
+    const sw = `<div class="lrow ${noLoc?'dis':''}" data-sameas="1"><div class="ic">⇄</div><div class="tx"><b>Use the ESPHome area</b><span>${noLoc?'Choose a location first':'ESPHome config sets no area'}</span></div><div class="switch ${on&&!noLoc?'on':''}"></div></div>`;
+    if (on || noLoc) return { head:"", body: sw, row:true };
+    return { head:"", body: sw + areaInner(list, noLoc, true), row:true };
+  }
+  return areaInner(list, noLoc, false);
+}
+
+function areaInner(list, noLoc, afterSwitch) {
+  if (state.areaPicker==="radios") {
+    if (noLoc) return { head: sec("Area"), body: `<div style="font-size:12.5px;color:var(--onv)">Choose a location first; areas belong to a location.</div>`, row:false, plain:true };
+    const opts = [];
+    if (state.sameAs==="option") opts.push(`<div class="opt" data-area="__same"><div class="radio ${ui.area===null?'on':''}"></div><div>Same as the device<span class="s">Its ESPHome config sets no area</span></div></div>`);
+    list.forEach(a=>opts.push(`<div class="opt" data-area="${esc(a)}"><div class="radio ${ui.area===a?'on':''}"></div><div>${esc(a)}</div></div>`));
+    opts.push(`<div class="opt" data-area=""><div class="radio ${ui.area===''?'on':''}"></div><div>No area</div></div>`);
+    opts.push(`<div class="tbtn" style="padding:10px 16px">＋ New area</div>`);
+    const body = `<div style="padding:4px 0">${opts.join("")}</div>`;
+    if (afterSwitch) return `<div class="divtop">${body}</div>`;
+    return { head: sec("Area"), body: state.grouping==="flat" ? body : `<div class="card">${body}</div>`, row:false, carded:true };
+  }
+  if (state.areaPicker==="dropdown") {
+    const items = [...(state.sameAs==="option"?["Same as the device"]:[]), ...list, "No area"];
+    const v = noLoc ? "Choose a location first" : areaLabel();
+    const b = noLoc ? `<div class="dd" style="padding:12px 16px;opacity:.45"><div class="field"><i>Area</i>${v}</div></div>` : ddField("Area", v, "area", items);
+    if (afterSwitch) return `<div class="divtop">${b}</div>`;
+    return { head:"", body:b, row:false };
+  }
+  const r = pickerRow("▦","Area", areaLabel(), noLoc ? "Choose a location first" : (ui.area===null ? "Same as the device · none in ESPHome config" : areaLabel()), "area", noLoc);
+  if (afterSwitch) return r;
+  return { head:"", body:r, row:true };
+}
+
+function connBlock() {
+  const warn = (ui.mode==="plain"||ui.mode.startsWith("web"));
+  const warnText = "This connection is unencrypted. Device controls and states may be visible on your network.";
+  let body = "";
+  if (state.connPicker==="radios") {
+    body = `<div style="${state.grouping==='cards'?'padding:6px 0':''}">${[ui.mode].map(m=>`<div class="opt" style="${state.grouping==='cards'?'':'padding:6px 0'}"><div class="radio on"></div><div>${MODES[m][0]}<span class="s">${MODES[m][1]}</span></div></div>`).join("")}
+      <div class="tbtn" style="${state.grouping==='cards'?'padding:8px 16px':''}" data-open="conn">Other connection types</div></div>`;
+  } else if (state.connPicker==="segmented") {
+    body = `<div style="padding-top:12px"><div class="seg2">${["encrypted","plain","web","web_auth"].map(m=>`<div class="${ui.mode===m?'on':''}" data-mode="${m}">${{encrypted:"Encrypted",plain:"Plain",web:"Web",web_auth:"Web+login"}[m]}</div>`).join("")}</div>
+      <div style="font-size:12.5px;color:var(--onv);padding:0 16px 8px">${MODES[ui.mode][1]}</div></div>`;
+  } else {
+    body = pickerRow("⚿","Connection type", MODES[ui.mode][0], MODES[ui.mode][0]+" · "+MODES[ui.mode][1], "conn");
+  }
+  if (ui.mode==="encrypted") body += `<div style="padding:${state.grouping==='flat'?'8px 0':'8px 16px 4px'}"><div class="field"><i>Encryption key</i>••••••••••••••••••••••</div></div>`;
+  const inCard = state.grouping==="cards";
+  if (warn) body += inCard || state.connPicker!=="radios" ? `<div class="warnrow">⚠<span>${warnText}</span></div>` : `<div class="warn">${warnText}</div>`;
+  if (state.actions==="rows" && ui.mode!=="web" && ui.mode!=="web_auth") body += `<div class="lrow divtop"><div class="ic">↻</div><div class="tx"><b>Test connection</b><span>Connects once without saving</span></div></div>`;
+  return body;
+}
+
+function advancedBlock() {
+  const inner = `
+    <div class="lrow ${state.advanced==='row'?'divtop':''}" style="${state.advanced==='row'?'':''}"><div class="ic">⌖</div><div class="tx"><b>Follow the device's address</b><span>Update it when the device moves</span></div><div class="switch on"></div></div>
+    <div style="display:flex;gap:8px;padding:6px 16px 14px"><div class="field" style="flex:1;opacity:.5"><i>Address</i>192.0.2.10</div><div class="field" style="width:90px"><i>Port</i>6053</div></div>`;
+  if (state.advanced==="text") {
+    return `<div class="tbtn" data-adv="1">${ui.advOpen?'Hide advanced settings':'Advanced settings'}</div>` + (ui.advOpen ? inner.replace(/padding:6px 16px 14px/,'padding:6px 0 0') : "");
+  }
+  if (state.advanced==="open") return sec("Address") + cardWrap(inner);
+  const head = `<div class="lrow" data-adv="1"><div class="ic">⚙</div><div class="tx"><b>Address and port</b><span>Follows discovery · port 6053</span></div><span class="chev">${ui.advOpen?'⌃':'⌄'}</span></div>`;
+  return cardWrap(head + (ui.advOpen ? inner : ""));
+}
+
+function renderPhone() {
+  const ph = document.getElementById("phone");
+  const keep = ph.querySelector(".page")?.scrollTop || 0;
+  ph.className = "phone " + state.theme;
+  const g = state.grouping;
+  let html = `<div class="status"><span>18:40</span><span>▲ ▮ 82%</span></div>
+    <div class="hdr"><span class="x">✕</span><div class="tt"><b>Edit device</b><span>power-plug-02</span></div><span class="save">Save</span></div><div class="page">`;
+  html += deviceBlock();
+
+  // Place group
+  const L = locationBlock(), A = areaBlock();
+  if (g==="cards") {
+    // rows share one "Place" card; chips/radios get their own heading + card
+    html += sec("Place");
+    const rowsish = [];
+    const pushPart = (P) => {
+      if (P.row || (!P.head && !P.plain)) rowsish.push(P.body);
+      else {
+        if (rowsish.length) { html += `<div class="card">${rowsish.splice(0).join("")}</div>`; }
+        if (P.head && P !== null) html += P.head.replace('class="sec"','class="sec" style="color:var(--onv);font-size:13px;margin-top:0"');
+        html += P.carded || P.plain ? P.body : `<div class="card pad">${P.body}</div>`;
+      }
+    };
+    pushPart(L); pushPart(A);
+    if (rowsish.length) html += `<div class="card">${rowsish.join("")}</div>`;
+  } else {
+    const part = (P) => { html += (P.head||"") + (g==="mixed" && P.row ? `<div class="card">${P.body}</div>` : P.body); };
+    if (L.row || !L.head) html += sec("Location");
+    part(L);
+    if (A.row || (!A.head && !A.plain)) html += sec("Area");
+    part(A);
+  }
+
+  html += sec("Connection");
+  const cb = connBlock();
+  html += g==="cards" ? `<div class="card">${cb}</div>` : (g==="mixed" && state.connPicker==="dialog" ? `<div class="card">${cb}</div>` : cb);
+
+  html += advancedBlock();
+
+  if (state.actions==="buttons") {
+    if (!ui.mode.startsWith("web")) html += `<div class="obtn">Test connection</div>`;
+    html += `<div class="tbtn red">Remove device</div>`;
+  } else {
+    html += `<div class="${g==='flat'?'':'card'}"><div class="lrow"><div class="ic red">🗑</div><div class="tx"><b class="red">Remove device</b><span>Also deletes its key and saved controls</span></div></div></div>`;
+  }
+  html += `</div>` + overlay();
+  ph.innerHTML = html;
+  const pg = ph.querySelector(".page"); if (pg) pg.scrollTop = keep;
+  const s = ph.querySelector(".search input"); if (s && ui.focusSearch) { s.focus(); s.setSelectionRange(s.value.length,s.value.length); }
+}
+
+function overlay() {
+  if (!ui.overlay) return "";
+  const kind = ui.overlay;
+  const style = kind==="conn" ? "dialog" : (kind==="loc" ? state.locPicker : state.areaPicker);
+  const asSheet = style==="sheet";
+  let items = [];
+  if (kind==="loc") items = ["No location", ...locations()].map(l=>({v:l,label:l,on:(ui.loc||"No location")===l}));
+  if (kind==="area") {
+    const list = areas();
+    const extra = [];
+    if (state.sameAs==="option") extra.push({v:"__same",label:"Same as the device",sub:"ESPHome config sets no area",on:ui.area===null});
+    let main = list.map(a=>({v:a,label:a,on:ui.area===a}));
+    items = [...extra, ...main, {v:"",label:"No area",on:ui.area===""}];
+    if (state.suggested) {
+      const sug = main.filter(m=>RECENT.includes(m.v)).map(m=>({...m,suggest:true}));
+      items = [...extra, ...(sug.length?[{head:"Recently used"},...sug,{head:"All areas"}]:[]), ...main, {v:"",label:"No area",on:ui.area===""}];
+    }
+  }
+  if (kind==="conn") items = Object.keys(MODES).map(m=>({v:m,label:MODES[m][0],sub:MODES[m][1],on:ui.mode===m}));
+  const count = items.filter(i=>!i.head).length;
+  const showSearch = kind!=="conn" && state.searchFrom>0 && count>=state.searchFrom;
+  const q = ui.query.toLowerCase();
+  if (showSearch && q) items = items.filter(i=>!i.head && i.label.toLowerCase().includes(q));
+  const title = kind==="loc" ? "Location" : kind==="area" ? `Area in ${esc(ui.loc)}` : "Connection type";
+  const rows = items.map(i => i.head ? `<div class="lhead">${i.head}</div>` :
+    `<div class="opt" data-pick="${kind}" data-v="${esc(i.v)}"><div class="radio ${i.on?'on':''}"></div><div>${esc(i.label)}${i.sub?`<span class="s">${esc(i.sub)}</span>`:""}</div></div>`).join("") || `<div style="padding:16px 22px;color:var(--onv)">No match. Create “${esc(ui.query)}” below.</div>`;
+  const search = showSearch ? `<div class="search">⌕<input placeholder="Search ${kind==='loc'?'locations':'areas'}" value="${esc(ui.query)}" data-search="1"></div>` : "";
+  const newRow = kind==="conn" ? "" : `<div class="newrow">＋ New ${kind==='loc'?'location':'area'}${ui.query?` “${esc(ui.query)}”`:""}</div>`;
+  if (asSheet) return `<div class="scrim bottom" data-close="1"><div class="sheet" data-stop="1"><div class="handle"></div><h3>${title}</h3>${search}<div class="list">${rows}</div>${newRow}<div style="height:18px"></div></div></div>`;
+  return `<div class="scrim center" data-close="1"><div class="dlg" data-stop="1"><h3>${title}</h3>${search}<div class="list">${rows}</div>${newRow}<div class="acts"><span class="tbtn" data-close="1">Cancel</span></div></div></div>`;
+}
+
+/* ---------- notes & prompt ---------- */
+function label(k){ return OPTIONS[k].find(o=>o[0]===state[k])[1]; }
+function renderNote() {
+  const n = [];
+  n.push(`<b>What is wrong now</b><ul>
+    <li>Only the device info and the Area list are in cards; Name, Location chips, Connection, the warning, Advanced and the buttons sit on the page.</li>
+    <li>${state.locCount} locations become ${Math.ceil((state.locCount+1)/4.5)} rows of chips; ${state.areaCount} areas make a radio list ${Math.round(state.areaCount*48/700*10)/10} screens tall, pushing Connection off the page.</li>
+    <li>Loose text buttons (Other connection types, Advanced settings, Remove device) with different insets than cards.</li></ul>`);
+  n.push(`<b>Suggestion (Recommended preset)</b><ul>
+    <li>Cards everywhere, like Settings: one card per group, rows via <code>AppListRow</code>.</li>
+    <li>Location and Area are single rows showing the current value; tapping opens an <code>AppBottomSheet</code> list with search once it is long, "New area/location" at the bottom (prefilled from the search).</li>
+    <li>Connection type is a row opening a radio dialog; the unencrypted warning and Test connection live in the same card.</li>
+    <li>Address and port collapse into one expandable row; Remove device is its own red row at the end.</li></ul>`);
+  document.getElementById("note").innerHTML = n.join("");
+}
+
+function updatePrompt() {
+  const p = [];
+  const d = (k) => state[k] !== DEFAULTS[k];
+  const lines = [];
+  if (d("grouping")) lines.push(state.grouping==="cards"
+    ? "Put every group in a card (AppCardShape/appCardColors/appCardBorder), the same way Settings groups rows: Device, Place (location + area), Connection, Address, and a last card with Remove device. Section headings stay PageSectionTitle above each card."
+    : "Drop the cards entirely: groups are separated only by PageSectionTitle headings and GroupGap, including the device info and the area list.");
+  if (d("deviceInfo")) lines.push(state.deviceInfo==="merged"
+    ? "Merge the device information (name, model, ESPHome version, encryption) and the Name field into one Device card."
+    : "Remove the device information card; the header subtitle already shows the name, and model/version are on the device page.");
+  const pick = { dialog:"a single row (AppListRow: icon, title, current value as summary, chevron) that opens a radio AlertDialog", sheet:"a single row (AppListRow: icon, title, current value as summary, chevron) that opens an AppBottomSheet with a radio list", dropdown:"an exposed dropdown field (ExposedDropdownMenuBox, scrollable menu)", scrollchips:"one horizontally scrolling row of chips instead of wrapping chips" };
+  if (d("locPicker")) lines.push(`Location: replace the wrapping FilterChips with ${pick[state.locPicker]}. "No location" stays the first choice.`);
+  if (d("areaPicker")) lines.push(`Area: replace the inline radio list with ${pick[state.areaPicker]}; it is disabled with "Choose a location first" when there is no location. "No area" is last and "New area" is at the bottom of the list (opens the existing RenameDialog).`);
+  if (d("sameAs")) lines.push(`Replace the "Same as the device" area option with a "Use the ESPHome area" switch row (summary shows what the ESPHome config says); the area picker only appears when it is off (areaChoice == null means on).`);
+  if (state.searchFrom>0 && (state.locPicker==="dialog"||state.locPicker==="sheet"||state.areaPicker==="dialog"||state.areaPicker==="sheet"))
+    lines.push(`Show a search field at the top of the location/area list once it has ${state.searchFrom} or more items; filtering keeps the current choice's radio state, and when nothing matches, "New area"/"New location" offers the typed text as its name. Make the threshold a setting (Settings › Devices, default ${state.searchFrom}) per AGENTS.md.`);
+  if (state.suggested && (state.areaPicker==="dialog"||state.areaPicker==="sheet")) lines.push(`In the area list, show a "Suggested" group first: the area the ESPHome config reports and the areas used most by other devices in this location, then "All areas".`);
+  if (d("connPicker")) lines.push(state.connPicker==="dialog"
+    ? `Connection: replace the radio rows and "Other connection types" link with one row (current type as summary) that opens a radio dialog with all four types; keep the "(recommended)" label and the advertised types first. The unencrypted warning becomes a line with a warning icon inside the Connection card.`
+    : `Connection: use a segmented button (Encrypted / Plain / Web / Web+login) with the selected type's description below it, instead of radio rows and "Other connection types".`);
+  if (d("advanced")) lines.push(state.advanced==="row"
+    ? `Replace the "Advanced settings" text button with an expandable row "Address and port" (summary: "Follows discovery · port 6053"); when expanded it shows the follow-discovery switch row and the address and port fields in the same card.`
+    : `Show the address section always (no Advanced toggle) under its own "Address" heading.`);
+  if (d("actions")) lines.push(`Move Test connection into the Connection card as a row (result shown under it), and make Remove device a row with error colour in its own card at the end, instead of loose OutlinedButton/TextButton.`);
+  if (!lines.length) { document.getElementById("prompt").textContent = "No changes from the current Edit device page. Pick a preset or change a control."; return; }
+  const text = `Redesign the Edit device page (DeviceSetupScreen.kt) so its style is consistent and it scales to many locations and areas (checked with power-plug-02: 15 locations, 20 areas made four rows of chips and a radio list several screens long).
+
+${lines.map((l,i)=>`${i+1}. ${l}`).join("\n")}
+
+Constraints: colours only from palette roles (docs/DESIGN_RULES.md, ColourRulesTest), sheets via AppBottomSheet (no ModalBottomSheet/Dialog), list content via pageBottomPadding, spacing PageGap/GroupGap. Keep all current behaviour (areaChoice semantics, area reset when the location changes, validation, Test connection, Save anyway). Run ui-style-guardian on the changed files, build with ./docker/build.sh, and check on the phone in light, dark and pure black, portrait and landscape.`;
+  document.getElementById("prompt").textContent = text;
+}
+
+/* ---------- controls ---------- */
+function buildControls() {
+  const pr = document.getElementById("presets");
+  pr.innerHTML = Object.keys(PRESETS).map(n=>`<button data-preset="${n}" class="${n===activePreset?'on':''}">${n}</button>`).join("");
+  document.querySelectorAll(".seg[data-k]").forEach(el=>{
+    const k = el.dataset.k;
+    el.innerHTML = OPTIONS[k].map(([v,l])=>`<button data-v="${v}" class="${state[k]===v?'on':''}">${l}</button>`).join("");
+  });
+  document.querySelectorAll("input[data-k]").forEach(el=>{
+    const k = el.dataset.k;
+    if (el.type==="checkbox") el.checked = state[k]; else el.value = state[k];
+  });
+  document.getElementById("searchN").textContent = state.searchFrom===0 ? "never" : state.searchFrom+"+";
+  document.getElementById("locN").textContent = state.locCount;
+  document.getElementById("areaN").textContent = state.areaCount;
+}
+function updateAll() { buildControls(); renderPhone(); renderNote(); updatePrompt(); }
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  const pb = t.closest("[data-preset]");
+  if (pb) { activePreset = pb.dataset.preset; Object.assign(state, DEFAULTS, PRESETS[activePreset], { theme: state.theme, locCount: state.locCount, areaCount: state.areaCount }); ui.overlay=null; ui.dd=null; updateAll(); return; }
+  const sb = t.closest(".seg[data-k] button");
+  if (sb) { state[sb.parentElement.dataset.k] = sb.dataset.v; activePreset = null; ui.overlay=null; ui.dd=null; updateAll(); return; }
+  if (!t.closest("#phone")) return;
+  // phone interactions
+  if (t.closest("[data-stop]") && !t.closest("[data-pick]") && !t.closest("[data-close].tbtn")) { return; }
+  const pk = t.closest("[data-pick]");
+  if (pk) {
+    const k = pk.dataset.pick, v = pk.dataset.v;
+    if (k==="loc") { const nl = v==="No location"?null:v; if (nl!==ui.loc) { ui.loc=nl; ui.area=null; } }
+    if (k==="area") ui.area = v==="__same"||v==="Same as the device" ? null : (v==="No area"?"":v);
+    if (k==="conn") ui.mode = v;
+    ui.overlay=null; ui.dd=null; ui.query=""; renderPhone(); return;
+  }
+  if (t.closest("[data-close]")) { ui.overlay=null; ui.query=""; renderPhone(); return; }
+  const op = t.closest("[data-open]"); if (op) { ui.overlay = op.dataset.open; ui.query=""; renderPhone(); return; }
+  const dd = t.closest("[data-dd]"); if (dd) { ui.dd = ui.dd===dd.dataset.dd ? null : dd.dataset.dd; renderPhone(); return; }
+  const lc = t.closest("[data-loc]"); if (lc) { const nl = lc.dataset.loc==="No location"?null:lc.dataset.loc; if (nl!==ui.loc){ui.loc=nl; ui.area=null;} renderPhone(); return; }
+  const ar = t.closest("[data-area]"); if (ar) { ui.area = ar.dataset.area==="__same"?null:ar.dataset.area; renderPhone(); return; }
+  const md = t.closest("[data-mode]"); if (md) { ui.mode = md.dataset.mode; renderPhone(); return; }
+  const sa = t.closest("[data-sameas]"); if (sa && ui.loc) { ui.area = ui.area===null ? "" : null; renderPhone(); return; }
+  if (t.closest("[data-adv]")) { ui.advOpen = !ui.advOpen; renderPhone(); return; }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.matches("input[data-k]")) { const k=t.dataset.k; state[k] = t.type==="checkbox" ? t.checked : +t.value; activePreset=null; if (ui.loc && !["No location",...locations()].includes(ui.loc)) ui.loc="Home"; updateAll(); return; }
+  if (t.matches("[data-search]")) { ui.query = t.value; ui.focusSearch = true; renderPhone(); ui.focusSearch=false; }
+});
+document.addEventListener("change", e => { if (e.target.matches("input[type=checkbox][data-k]")) { state[e.target.dataset.k]=e.target.checked; activePreset=null; updateAll(); } });
+document.getElementById("copy").onclick = () => {
+  navigator.clipboard.writeText(document.getElementById("prompt").textContent).then(()=>{ const b=document.getElementById("copy"); b.textContent="Copied!"; setTimeout(()=>b.textContent="Copy prompt",1200); });
+};
+updateAll();
+</script>
+</body>
+</html>
