@@ -48,6 +48,9 @@ class LocationStore(private val prefs: SharedPreferences) {
     /** Defaults for device logs (Settings › Logs). */
     var logs by mutableStateOf(com.example.esphomecontroller.api.LogSettings.decode(prefs.getString("logs", null))); private set
     fun changeLogs(value: com.example.esphomecontroller.api.LogSettings) { logs = value; prefs.edit().putString("logs", com.example.esphomecontroller.api.LogSettings.encode(value)).apply() }
+    /** Retries, timeouts and scans (Settings › Connections). */
+    var connection by mutableStateOf(ConnectionSettings.decode(prefs.getString("connection", null))); private set
+    fun changeConnection(value: ConnectionSettings) { val v = value.clamped(); connection = v; prefs.edit().putString("connection", ConnectionSettings.encode(v)).apply() }
     /** Look of the live sensor chart in the controls sheet (Settings › Chart). */
     var chart by mutableStateOf(com.example.esphomecontroller.api.ChartSettings.decode(prefs.getString("chart", null))); private set
     fun changeChart(value: com.example.esphomecontroller.api.ChartSettings) { chart = value; prefs.edit().putString("chart", com.example.esphomecontroller.api.ChartSettings.encode(value)).apply() }

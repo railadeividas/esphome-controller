@@ -71,6 +71,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
         activity.lifecycle.addObserver(observer)
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(store.connection) { manager.settings = store.connection }
     LaunchedEffect(store.devices, active) { manager.sync(store.devices, active) }
     // An unreachable device may have a new address; a short scan lets it follow.
     LaunchedEffect(manager.discoveryRequests) { if (manager.discoveryRequests > 0) scan.background() }

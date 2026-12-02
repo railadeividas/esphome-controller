@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -49,6 +50,8 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
     private var pendingSave: Map<String, ControlCache.Entry>? = null
     /** Incremented when a device that follows discovery cannot be reached, so the UI can scan for its new address. */
     var discoveryRequests by mutableIntStateOf(0); private set
+    /** Retry, timeout and keepalive settings (Settings › Connections); timeouts apply to the next connection. */
+    var settings by mutableStateOf(ConnectionSettings())
     private var lastDiscoveryRequest = 0L
 
     /** Asks the UI for a silent network scan (new devices and moved addresses); close requests are merged. */
@@ -145,7 +148,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         val away = if (active) inactiveSince?.let { now - it } else null
         if (active) inactiveSince = null
         this.active = active
-        if (away != null && ReconnectPolicy.awayTooLong(away)) {
+        if (away != null && ReconnectPolicy.awayTooLong(away, settings)) {
             gaveUp.keys.toList().forEach { stop(it) }
             connectedOnce.clear()
         }
@@ -226,7 +229,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
             if (id in gaveUp) continue
             val tries = attempts[id] ?: 0
             if (session?.connection is ConnectionState.Failed) {
-                if (ReconnectPolicy.shouldGiveUp(tries, id in connectedOnce)) {
+                if (ReconnectPolicy.shouldGiveUp(tries, id in connectedOnce, settings)) {
                     // Stop here: no more retries until the user pulls to refresh or the network changes.
                     gaveUp[id] = Unit
                     if (target.device.followDiscovery) requestDiscovery(now)
@@ -237,7 +240,7 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
             }
             if (session?.connection is ConnectionState.Failed) {
                 // The wait counts from the failure, not from the start of the attempt.
-                val due = nextAttempt.getOrPut(id) { now + ReconnectPolicy.waitBeforeNextMs(tries, id in connectedOnce) + Random.nextLong(0, 2000) }
+                val due = nextAttempt.getOrPut(id) { now + ReconnectPolicy.waitBeforeNextMs(tries, id in connectedOnce, settings) + Random.nextLong(0, settings.jitterS * 1000L + 1) }
                 if (now < due) continue
             }
             session?.close(); sessions.remove(id)
@@ -256,23 +259,25 @@ class ConnectionManager(app: Application) : AndroidViewModel(app) {
         data class NeedsSetup(val message: String) : SessionResult
     }
 
+    private fun timeouts() = DeviceSession.Timeouts(settings.connectTimeoutMs, settings.readTimeoutMs, settings.keepaliveMs)
+
     private fun createSession(device: LocationStore.Device): SessionResult {
         val (host, port) = splitAddress(device.address)
         val endpoint = parseEndpoint(host, port) ?: return SessionResult.NeedsSetup("Check the device address in settings")
         return try {
             when (device.mode) {
-                "web" -> SessionResult.Ready(WebSession(endpoint.host, endpoint.port, null, null))
+                "web" -> SessionResult.Ready(WebSession(endpoint.host, endpoint.port, null, null, settings.connectTimeoutS))
                 "web_auth" -> {
                     val bytes = secrets.load("web:${device.id}") ?: return SessionResult.NeedsSetup("Finish setup to connect")
                     val credentials = try { JSONObject(String(bytes, Charsets.UTF_8)) } finally { bytes.fill(0) }
-                    SessionResult.Ready(WebSession(endpoint.host, endpoint.port, credentials.getString("username"), credentials.getString("password")))
+                    SessionResult.Ready(WebSession(endpoint.host, endpoint.port, credentials.getString("username"), credentials.getString("password"), settings.connectTimeoutS))
                 }
-                "plain" -> SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, null))
+                "plain" -> SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, null, timeouts()))
                 else -> {
                     // Legacy devices without a mode must not silently connect without encryption.
                     val raw = secrets.load(device.id) ?: return SessionResult.NeedsSetup("Finish setup to connect")
                     if (Build.VERSION.SDK_INT < 33) { raw.fill(0); return SessionResult.NeedsSetup("Encrypted connections need Android 13 or newer") }
-                    SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, raw))
+                    SessionResult.Ready(DeviceSession(endpoint.host, endpoint.port, raw, timeouts()))
                 }
             }
         } catch (_: Exception) { SessionResult.NeedsSetup("Check the device connection settings") }

@@ -60,7 +60,7 @@ fun <T> appendLog(logs: List<T>, line: T): List<T> = if (logs.size < MAX_LOG_LIN
 val ControlSession?.isConnected: Boolean get() = this?.connection is ConnectionState.Connected
 
 /** Native API session over plaintext or Noise framing. Encryption is never downgraded. */
-class DeviceSession(private val host: String, private val port: Int, private val key: ByteArray?) : ControlSession {
+class DeviceSession(private val host: String, private val port: Int, private val key: ByteArray?, private val timeouts: Timeouts = Timeouts()) : ControlSession {
     override var connection by mutableStateOf<ConnectionState>(ConnectionState.Connecting); private set
     override var entities by mutableStateOf<List<Entity>>(emptyList()); private set
     override var details by mutableStateOf<DeviceDetails?>(null); private set
@@ -86,8 +86,8 @@ class DeviceSession(private val host: String, private val port: Int, private val
         try {
             val s = Socket(); socket = s
             if (closed) { s.close(); return }
-            s.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            s.soTimeout = READ_TIMEOUT_MS
+            s.connect(InetSocketAddress(host, port), timeouts.connectMs)
+            s.soTimeout = timeouts.readMs
             val f = if (key != null) NoiseFrames(s.getInputStream(), s.getOutputStream(), key) else PlaintextConnection(s.getInputStream(), s.getOutputStream())
             frames = f; key?.fill(0)
             send(MessageType.HELLO_REQUEST, Api.HelloRequest.newBuilder().setClientInfo("ESPHome Controller").setApiVersionMajor(1).setApiVersionMinor(19).build().toByteArray())
@@ -134,10 +134,10 @@ class DeviceSession(private val host: String, private val port: Int, private val
     /** Ping when idle so that dead links are detected well within the read timeout. */
     private fun startKeepalive() {
         worker.scheduleWithFixedDelay({
-            if (System.nanoTime() - lastReceived > TimeUnit.MILLISECONDS.toNanos(PING_INTERVAL_MS)) {
+            if (System.nanoTime() - lastReceived > TimeUnit.MILLISECONDS.toNanos(timeouts.pingMs)) {
                 try { send(MessageType.PING_REQUEST, byteArrayOf()) } catch (_: Exception) { try { socket?.close() } catch (_: Exception) {} }
             }
-        }, PING_INTERVAL_MS, PING_INTERVAL_MS, TimeUnit.MILLISECONDS)
+        }, timeouts.pingMs, timeouts.pingMs, TimeUnit.MILLISECONDS)
     }
 
     private fun send(type: Int, payload: ByteArray) { (frames ?: throw IOException("Not connected")).write(ApiFrame(type, payload)) }
@@ -182,11 +182,8 @@ class DeviceSession(private val host: String, private val port: Int, private val
         worker.shutdownNow()
     }
 
-    companion object {
-        const val CONNECT_TIMEOUT_MS = 10_000
-        const val READ_TIMEOUT_MS = 60_000
-        const val PING_INTERVAL_MS = 20_000L
-    }
+    /** Connect timeout, read timeout (no data at all) and idle ping interval; set in Settings › Connections. */
+    data class Timeouts(val connectMs: Int = 10_000, val readMs: Int = 60_000, val pingMs: Long = 20_000L)
 }
 
 /** A short, user-facing reason for a connection failure, without addresses or stack details. */

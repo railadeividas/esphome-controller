@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.esphomecontroller.api.ChartColor
 import com.example.esphomecontroller.api.ChartLine
 import com.example.esphomecontroller.api.ChartSettings
@@ -34,7 +36,7 @@ import com.example.esphomecontroller.api.LogLevel
 import kotlin.math.roundToInt
 
 /** The pages under Settings; null is the top-level list. */
-enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, CHART, LOGS, ABOUT }
+enum class SettingsPage { DASHBOARDS, LOCATIONS, CONNECTIONS, APPEARANCE, CHART, LOGS, ABOUT }
 
 // Category icon colours from the palette (tonal circles, see CircleIcon), like Android's system settings.
 private val DashboardsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
@@ -43,6 +45,7 @@ private val AppearanceColor: Color @Composable get() = LocalAppColors.current.se
 private val ChartColorAccent: Color @Composable get() = LocalAppColors.current.settingsIcons[3]
 private val AboutColor: Color @Composable get() = LocalAppColors.current.settingsIcons[4]
 private val LogsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
+private val ConnectionsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
 
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
 
@@ -53,6 +56,7 @@ fun SettingsScreen(store: LocationStore, dashboards: DashboardStore, manager: Co
         null -> SettingsHome(store, dashboards, onOpen)
         SettingsPage.DASHBOARDS -> DashboardsSettings(store, dashboards, manager, back)
         SettingsPage.LOCATIONS -> LocationsSettings(store, back)
+        SettingsPage.CONNECTIONS -> ConnectionsSettingsPage(store, back)
         SettingsPage.APPEARANCE -> AppearanceSettings(store, back)
         SettingsPage.CHART -> ChartSettingsPage(store, back)
         SettingsPage.LOGS -> LogsSettingsPage(store, back)
@@ -69,6 +73,8 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
                 SettingsRow(Icons.Default.Dashboard, DashboardsColor, "Dashboards", null, onClick = { onOpen(SettingsPage.DASHBOARDS) }, chevron = true)
                 SettingsDivider()
                 SettingsRow(Icons.Default.Place, LocationsColor, "Locations", null, onClick = { onOpen(SettingsPage.LOCATIONS) }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Wifi, ConnectionsColor, "Connections", null, onClick = { onOpen(SettingsPage.CONNECTIONS) }, chevron = true)
             }
         }
         item {
@@ -273,6 +279,109 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
         "color" -> ChoiceDialog("Colour", ChartColor.entries.map { it to it.label }, c.color, { choosing = null }) { set(c.copy(color = it)) }
         "window" -> ChoiceDialog("Default window", ChartSettings.WINDOWS.map { it.first to ChartSettings.windowLabel(it.first) }, c.windowSeconds, { choosing = null }) { set(c.copy(windowSeconds = it)) }
     }
+}
+
+@Composable
+private fun ConnectionsSettingsPage(store: LocationStore, onBack: () -> Unit) {
+    ScreenHeader("Connections", navigation = HeaderNavigation.back("Back to settings", onBack))
+    val c = store.connection
+    fun set(value: ConnectionSettings) = store.changeConnection(value)
+    var editing by remember { mutableStateOf<Boolean?>(null) } // true: after a drop, false: first connection
+    SettingsList {
+        item { SettingsNote("How the app reaches your devices while it is open. Retry changes apply at once; timeouts and keepalive apply the next time a device connects. When retries run out, pull down on Devices to try again.") }
+        item { PageSectionTitle("Retries", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Link, ConnectionsColor, "First connection", ConnectionSettings.scheduleLabel(c.firstWaitsS), onClick = { editing = false }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Sync, ConnectionsColor, "After a connection drops", ConnectionSettings.scheduleLabel(c.droppedWaitsS), onClick = { editing = true }, chevron = true)
+                SettingsDivider()
+                SettingSlider(Icons.Default.Shuffle, "Random extra delay", if (c.jitterS == 0) "None" else "Up to ${c.jitterS} s per retry, so devices are not all retried at once", c.jitterS, 0..ConnectionSettings.MAX_JITTER_S) { set(c.copy(jitterS = it)) }
+                SettingsDivider()
+                SettingSlider(Icons.Default.History, "Start over after being away", if (c.awayMinutes == 0) "Every time the app opens" else "When the app was closed for more than ${c.awayMinutes} min", c.awayMinutes, 0..ConnectionSettings.MAX_AWAY_MIN) { set(c.copy(awayMinutes = it)) }
+            }
+        }
+        item { PageSectionTitle("Timeouts", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingSlider(Icons.Default.Timer, "Connect timeout", "Give up a try after ${c.connectTimeoutS} s", c.connectTimeoutS, ConnectionSettings.MIN_CONNECT_S..ConnectionSettings.MAX_CONNECT_S) { set(c.copy(connectTimeoutS = it)) }
+                SettingsDivider()
+                SettingSlider(Icons.Default.MonitorHeart, "Keepalive", "Native API: ping every ${c.keepaliveS} s, offline after ${c.keepaliveS * 3} s without data", c.keepaliveS, ConnectionSettings.MIN_KEEPALIVE_S..ConnectionSettings.MAX_KEEPALIVE_S, step = 5) { set(c.copy(keepaliveS = it)) }
+            }
+        }
+        item { PageSectionTitle("Discovery", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Search, ConnectionsColor, "Scan when the app opens", "Refreshes the addresses of devices that follow discovery", onClick = { set(c.copy(scanOnStart = !c.scanOnStart)) }) {
+                    Switch(checked = c.scanOnStart, onCheckedChange = { set(c.copy(scanOnStart = it)) })
+                }
+                SettingsDivider()
+                SettingSlider(Icons.Default.Radar, "Background scan", "${c.backgroundScanS} s, silent, when the app opens or a device cannot be reached", c.backgroundScanS, ConnectionSettings.MIN_SCAN_S..ConnectionSettings.MAX_SCAN_S, step = 5) { set(c.copy(backgroundScanS = it)) }
+                SettingsDivider()
+                SettingSlider(Icons.Default.TravelExplore, "Scan in Discover", "${c.manualScanS} s after Refresh", c.manualScanS, ConnectionSettings.MIN_SCAN_S..ConnectionSettings.MAX_SCAN_S, step = 5) { set(c.copy(manualScanS = it)) }
+            }
+        }
+        if (c != ConnectionSettings()) item {
+            TextButton(onClick = { set(ConnectionSettings()) }) { Text("Reset to defaults") }
+        }
+    }
+    editing?.let { dropped ->
+        RetryScheduleDialog(
+            title = if (dropped) "After a connection drops" else "First connection",
+            initial = if (dropped) c.droppedWaitsS else c.firstWaitsS,
+            minTries = if (dropped) 0 else 1,
+            onDismiss = { editing = null },
+            onSave = { set(if (dropped) c.copy(droppedWaitsS = it) else c.copy(firstWaitsS = it)); editing = null },
+        )
+    }
+}
+
+/** A setting row with its value in the summary and a slider below, like Chart › Height. */
+@Composable
+private fun SettingSlider(icon: ImageVector, title: String, summary: String, value: Int, range: IntRange, step: Int = 1, onChange: (Int) -> Unit) {
+    SettingsRow(icon, ConnectionsColor, title, summary)
+    Slider(
+        value = value.toFloat(), onValueChange = { onChange((it / step).roundToInt() * step) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = ((range.last - range.first) / step - 1).coerceAtLeast(0),
+        modifier = Modifier.padding(start = ListTextInset, end = 16.dp, bottom = 8.dp),
+    )
+}
+
+/** Edits a retry schedule: one row per try with the wait before it, counted from the previous failure. */
+@Composable
+private fun RetryScheduleDialog(title: String, initial: List<Int>, minTries: Int, onDismiss: () -> Unit, onSave: (List<Int>) -> Unit) {
+    val waits = remember { initial.toMutableStateList() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) { // insets: inside an AlertDialog
+                Text("Wait before each try, counted from the previous failure.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (waits.isEmpty()) Text("No automatic retries: the device stays offline until you pull to refresh.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                waits.forEachIndexed { i, wait ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Try ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        var open by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { open = true }) { Text(if (wait == 0) "now" else "after ${ConnectionSettings.waitLabel(wait)}") }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                (ConnectionSettings.WAIT_CHOICES_S + wait).distinct().sorted().forEach { s ->
+                                    DropdownMenuItem(text = { Text(if (s == 0) "now" else "after ${ConnectionSettings.waitLabel(s)}") }, onClick = { waits[i] = s; open = false })
+                                }
+                            }
+                        }
+                        IconButton(onClick = { waits.removeAt(i) }, enabled = waits.size > minTries) { Icon(Icons.Default.Close, contentDescription = "Remove try ${i + 1}") }
+                    }
+                }
+                TextButton(onClick = { waits.add(waits.lastOrNull() ?: 5) }, enabled = waits.size < ConnectionSettings.MAX_TRIES) {
+                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add try")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(waits.toList()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

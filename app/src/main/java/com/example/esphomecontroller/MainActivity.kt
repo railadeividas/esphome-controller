@@ -57,12 +57,12 @@ class MainActivity : ComponentActivity() {
         store = LocationStore(getSharedPreferences("locations", Context.MODE_PRIVATE))
         dashboards = DashboardStore(getSharedPreferences("locations", Context.MODE_PRIVATE))
         setContent {
-            AppScreen(store, dashboards, devices, ScanControls(scanning && manualScan, scanned, scanError, start = { startScan(MANUAL_SCAN_MS, manual = true) }, stop = ::stopScan, background = ::backgroundScan))
+            AppScreen(store, dashboards, devices, ScanControls(scanning && manualScan, scanned, scanError, start = { startScan(store.connection.manualScanS * 1000L, manual = true) }, stop = ::stopScan, background = ::backgroundScan))
         }
     }
 
     // A short scan on start refreshes the addresses of saved devices.
-    override fun onStart() { super.onStart(); startScan(BACKGROUND_SCAN_MS) }
+    override fun onStart() { super.onStart(); if (store.connection.scanOnStart) startScan(store.connection.backgroundScanS * 1000L) }
     override fun onStop() { stopScan(); super.onStop() }
 
     /** Found devices are kept until the app closes; a new scan only adds to or updates them. */
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Requested when a device that follows discovery cannot be reached; never interrupts a running scan. */
-    private fun backgroundScan() { if (!scanning) startScan(BACKGROUND_SCAN_MS) }
+    private fun backgroundScan() { if (!scanning) startScan(store.connection.backgroundScanS * 1000L) }
 
     private fun stopDiscovery() {
         generation++
@@ -162,10 +162,5 @@ class MainActivity : ComponentActivity() {
             if (manualScan) scanError = "Could not resolve ${service.serviceName}: ${e.localizedMessage}"
             resolveNext(current)
         }
-    }
-
-    companion object {
-        const val MANUAL_SCAN_MS = 30_000L
-        const val BACKGROUND_SCAN_MS = 15_000L
     }
 }

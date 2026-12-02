@@ -31,7 +31,7 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 | `powerOff`, `powerOffIcon` | `surfaceContainerHighest` | Idle grey: offline dot on device avatars, inactive tracks |
 | `navBackground`, `navLabel`, `navIcon` | | Bottom bar and navigation rail |
 | `sheet`, `scrim` | `surfaceContainerHigh`, `scrim` | Bottom sheets (`AppBottomSheet`) and the dim layer behind them |
-| `settingsIcons[0..4]` | | Glyph colours of the Settings categories (dashboards, locations, appearance, chart, about), drawn on `tonal(colour)` circles |
+| `settingsIcons[0..4]` | | Glyph colours of the Settings categories (dashboards, locations, appearance, chart, about; logs reuses 1, connections reuses 0), drawn on `tonal(colour)` circles |
 | | `error` | Errors only: setup errors, failed commands, destructive actions |
 
 ## 3. Element rules

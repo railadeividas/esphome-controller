@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** HTTP web-server interface, opt-in only; it never falls back from the native API. */
-class WebSession(host: String, port: Int, username: String?, password: String?) : ControlSession {
+class WebSession(host: String, port: Int, username: String?, password: String?, connectTimeoutS: Int = 10) : ControlSession {
     override var connection by mutableStateOf<ConnectionState>(ConnectionState.Connecting); private set
     override var entities by mutableStateOf<List<Entity>>(emptyList()); private set
     override val details: DeviceDetails? = null
@@ -38,7 +38,7 @@ class WebSession(host: String, port: Int, username: String?, password: String?) 
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val base = HttpUrl.Builder().scheme("http").host(host).port(port).build()
-    private val client = createWebClient(username, password)
+    private val client = createWebClient(username, password, connectTimeoutS)
     @Volatile private var stream: Call? = null
     @Volatile private var closed = false
     private var nextKey = 0
@@ -118,8 +118,8 @@ fun parseWebId(id: String): List<String>? {
 }
 
 /** Credentials are only provided after a server challenge; redirects stay disabled. */
-fun createWebClient(username: String?, password: String?): OkHttpClient =
-    OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
+fun createWebClient(username: String?, password: String?, connectTimeoutS: Int = 10): OkHttpClient =
+    OkHttpClient.Builder().connectTimeout(connectTimeoutS.toLong(), TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).apply {
             if (username != null && password != null) {
                 val credentials = Credentials(username, password)
