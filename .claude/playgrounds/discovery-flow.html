@@ -121,6 +121,8 @@
   @keyframes pulse { 0%,100% { opacity:.25; transform:scale(.8);} 50% { opacity:1; transform:scale(1.1);} }
   .ph .skel { height:64px; border-radius:16px; border:1px dashed var(--cardLine); display:flex; align-items:center; gap:12px; padding:0 14px; color:var(--onv); font-size:13px; }
   .ph .fadein { animation:fi .35s ease-out; }
+  .ph .sheet.enter { animation:up .25s ease-out; }
+  .ph .snack.enter { animation:fi .3s; }
   @keyframes fi { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none;} }
   .ph .steps { display:flex; flex-direction:column; gap:14px; padding:4px 2px; }
   .ph .step { display:flex; gap:12px; align-items:center; font-size:14.5px; }
@@ -130,11 +132,11 @@
   .ph .step.todo { color:var(--onv); }
   .ph .step small { display:block; color:var(--onv); font-size:12px; }
   .ph .scrim { position:absolute; inset:0; background:var(--scrim); z-index:5; }
-  .ph .sheet { position:absolute; left:0; right:0; bottom:0; max-height:88%; background:var(--sheet); border-radius:28px 28px 0 0; z-index:6; display:flex; flex-direction:column; --fbg:var(--sheet); animation:up .25s ease-out; }
+  .ph .sheet { position:absolute; left:0; right:0; bottom:0; max-height:88%; background:var(--sheet); border-radius:28px 28px 0 0; z-index:6; display:flex; flex-direction:column; --fbg:var(--sheet); }
   @keyframes up { from { transform:translateY(40px); opacity:.4;} to { transform:none; opacity:1;} }
   .ph .sheet .handle { width:32px; height:4px; border-radius:2px; background:var(--field); margin:10px auto 4px; flex:none; }
   .ph .sheet .sbody { overflow:auto; padding:8px 20px 24px; display:flex; flex-direction:column; gap:14px; }
-  .ph .snack { position:absolute; left:12px; right:12px; bottom:76px; background:var(--on); color:var(--bg); border-radius:8px; padding:12px 14px; display:flex; align-items:center; gap:10px; font-size:14px; z-index:7; animation:fi .3s; }
+  .ph .snack { position:absolute; left:12px; right:12px; bottom:76px; background:var(--on); color:var(--bg); border-radius:8px; padding:12px 14px; display:flex; align-items:center; gap:10px; font-size:14px; z-index:7; }
   .ph .snack span { flex:1; } .ph .snack b { color:var(--pri); filter:brightness(.8); cursor:pointer; }
   .ph.light .snack b { filter:brightness(1.6); }
   .ph .tiles { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -361,7 +363,7 @@ function pRow(d) {
   const sub = S.rowDetail === 'minimal'
     ? `<small class="clip">${[d.chip, encWord].filter(Boolean).join(' · ')}</small>`
     : `<small class="clip">${d.chip} · ${d.board} · ESPHome ${d.ver}</small><small class="clip">${encWord || 'Encryption not advertised'}</small>`;
-  return `<div class="card fadein"><div class="row" data-a="open:${d.id}"><div class="av">${ic(d.icon)}</div><div class="tx"><b>${d.name}</b>${sub}</div>${lockIcon(enc)}<span class="chev">${ic('chev')}</span></div></div>`;
+  return `<div class="card ${once('p:' + d.id)}"><div class="row" data-a="open:${d.id}"><div class="av">${ic(d.icon)}</div><div class="tx"><b>${d.name}</b>${sub}</div>${lockIcon(enc)}<span class="chev">${ic('chev')}</span></div></div>`;
 }
 function pAddBody() {
   const list = network().filter(d => !P.added.includes(d.id)).slice(0, P.revealed);
@@ -541,7 +543,7 @@ function pProv() {
   if (S.btPerm === 'ask' && !P.perm) {
     h += `<div class="card"><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:12px"><div class="av">${ic('bt')}</div><p class="small">To find devices waiting for Wi-Fi, allow <b style="font-weight:500">Nearby devices</b>. The app uses it only on this page.</p></div><div class="btn" data-a="perm">Allow and search</div></div></div>`;
   } else {
-    if (P.bt) h += `<div class="card fadein"><div class="row" data-a="pickbt"><div class="av">${ic('bt')}</div><div class="tx"><b>${NEWDEV.bt}</b><small>Waiting for Wi-Fi settings${S.btAuth === 'yes' ? ' · button press needed' : ''}</small></div><span class="chev">${ic('chev')}</span></div></div>`;
+    if (P.bt) h += `<div class="card ${once('p:bt')}"><div class="row" data-a="pickbt"><div class="av">${ic('bt')}</div><div class="tx"><b>${NEWDEV.bt}</b><small>Waiting for Wi-Fi settings${S.btAuth === 'yes' ? ' · button press needed' : ''}</small></div><span class="chev">${ic('chev')}</span></div></div>`;
     if (P.btScanning && !P.bt) h += `<div class="skel"><div class="spin"></div>Looking for devices waiting for Wi-Fi…</div>`;
     if (!P.btScanning && !P.bt) h += `<div class="obtn" data-a="btscan">Search again</div>`;
     if (!P.btScanning && P.bt) h += `<div class="link" data-a="btscan">Search again</div>`;
@@ -590,7 +592,7 @@ function renderP() {
     const inner = s === 'connect' ? pConnectInner() : s === 'connecting' ? pConnectingInner() : pFinishInner();
     const d = devById(P.dev);
     if (S.connectAs === 'sheet' && !P.fromProv)
-      return frame('p', pAddPage() + `<div class="scrim" data-a="closeSheet"></div><div class="sheet"><div class="handle"></div><div class="sbody">${inner}</div></div>`, addNav);
+      return frame('p', pAddPage() + `<div class="scrim" data-a="closeSheet"></div><div class="sheet ${once('p:sheet') ? 'enter' : ''}"><div class="handle"></div><div class="sbody">${inner}</div></div>`, addNav);
     return frame('p', header(s === 'finish' ? 'Almost done' : 'Add ' + d.name, null, { nav:'closeSheet', navLabel:'close' }) + `<div class="body" style="--fbg:var(--bg)">${inner}</div>`, addNav);
   }
   let page, nav = addNav;
@@ -603,7 +605,7 @@ function renderP() {
   else if (s === 'devices') { page = devicesPage('p'); nav = 'devices'; }
   else if (s === 'other') { page = header(P.otherTitle, null) + `<div class="body"><p class="muted small">Not part of this playground. Use the bottom bar to go back.</p></div>`; nav = P.otherTitle.toLowerCase(); }
   else page = pAddPage();
-  const snack = P.snack ? `<div class="snack"><span>${P.snack}</span>${S.after === 'stay' ? '<b data-a="openAdded">Open</b>' : ''}</div>` : '';
+  const snack = P.snack ? `<div class="snack ${once('p:snack:' + P.snack) ? 'enter' : ''}"><span>${P.snack}</span>${S.after === 'stay' ? '<b data-a="openAdded">Open</b>' : ''}</div>` : '';
   return frame('p', page + snack, nav);
 }
 function devicesPage(k) {
@@ -680,7 +682,7 @@ function cDiscover() {
   if (!list.length && !C.scanning && C.scanned && !C.err) h += `<div class="card"><div style="padding:16px;display:flex;flex-direction:column;gap:4px"><b style="font-weight:500;font-size:14px">No new devices found</b>
     <p class="small">• The phone must be on the same Wi-Fi network as the device.</p><p class="small">• Discovery (mDNS) does not cross VLANs or subnets unless the network repeats it.</p>
     <p class="small">• The device needs the api: component; devices already added to the app are hidden.</p><p class="small">You can still add a device by its address.</p></div></div>`;
-  h += list.map(d => `<div class="card fadein"><div class="row" data-a="open:${d.id}"><div class="av">${ic('chip')}</div><div class="tx"><b>${d.name}</b><small>${[d.chip, d.board, 'ESPHome ' + d.ver].join(' · ')} · ${encText[d.enc]}</small></div>${lockIcon(d.enc)}<span class="chev">${ic('chev')}</span></div></div>`).join('');
+  h += list.map(d => `<div class="card ${once('c:' + d.id)}"><div class="row" data-a="open:${d.id}"><div class="av">${ic('chip')}</div><div class="tx"><b>${d.name}</b><small>${[d.chip, d.board, 'ESPHome ' + d.ver].join(' · ')} · ${encText[d.enc]}</small></div>${lockIcon(d.enc)}<span class="chev">${ic('chev')}</span></div></div>`).join('');
   h += `<div class="obtn" data-a="prov">Set up a new device on Wi-Fi</div><div class="obtn" data-a="manual">Add a device by address</div></div>`;
   return h;
 }
@@ -793,7 +795,7 @@ function actC(a, val) {
 /* ---------------- toast inside a phone ---------------- */
 function toast(k, text) {
   const ph = document.getElementById('ph-' + k); if (!ph) return;
-  const t = document.createElement('div'); t.className = 'snack'; t.innerHTML = `<span>${text}</span>`; ph.appendChild(t);
+  const t = document.createElement('div'); t.className = 'snack enter'; t.innerHTML = `<span>${text}</span>`; ph.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
 
@@ -836,7 +838,11 @@ const screenKey = () => {
 const screenName = () => (FLOW_P.find(f => f[0] === screenKey()) || [, P.screen])[1];
 
 /* ---------------- render ---------------- */
+// The whole stage is redrawn on every change, so entry animations play only for elements that were not on screen in the previous render.
+let seen = new Set(), shown = new Set();
+function once(key) { shown.add(key); return seen.has(key) ? '' : 'fadein'; }
 function render() {
+  shown = new Set();
   const stage = document.getElementById('stage');
   const active = document.activeElement?.dataset?.in;
   const parts = [];
@@ -846,6 +852,7 @@ function render() {
   if (active) { const el = stage.querySelector(`[data-in="${active}"]`); if (el) { el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); } }
   document.getElementById('noteScreen').textContent = screenName();
   const ta = document.getElementById('note'); if (document.activeElement !== ta) ta.value = notes[screenKey()] || '';
+  seen = shown;
   renderControls(); renderChanges(); updatePrompt();
 }
 function renderControls() {
