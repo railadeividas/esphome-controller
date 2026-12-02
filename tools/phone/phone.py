@@ -7,20 +7,21 @@ notification over the top of the screen, and a tap on it opens Developer options
 disappear, and every UI step first checks that the app is in front.
 
 The phone's address is private: it is given on the command line or in $PHONE_IP and remembered in the gitignored
-.claude/phone/state.json, never in committed files. Screenshots go to .claude/phone/shots/.
+.work/phone/state.json, never in committed files. Screenshots go to .work/phone/shots/.
 
 Usage (from the repository root):
   tools/phone/phone.py connect [IP]     start the ADB container, find the wireless debugging port (nmap), connect, wait
   tools/phone/phone.py install          install the signed release APK (keeps app data) and open the app
   tools/phone/phone.py state            rotation, navigation mode, app in front
   tools/phone/phone.py run STEP...      UI steps, stopping as soon as the app is not in front:
-        shot:NAME        screenshot to .claude/phone/shots/NAME.png
+        shot:NAME        screenshot to .work/phone/shots/NAME.png
         tap:TEXT         tap the element whose text or content description is TEXT (scrolls down to find it)
         long:TEXT        long-press it
         back             system back
         up[:N] down[:N]  scroll the page content up (towards the end) or down, N times
         sleep:S          wait S seconds
         xy:X,Y           tap pixel coordinates (avoid; prefer tap:TEXT)
+        swipe:X1,Y1,X2,Y2  a slow swipe, e.g. to scroll a horizontal row
         launch           bring the app to the front
   tools/phone/phone.py rotate 0|1|3     portrait, landscape top-left (system buttons right), landscape top-right
   tools/phone/phone.py nav buttons|gestures   switch system navigation via Settings › Display › Navigation bar
@@ -40,7 +41,7 @@ import sys
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-STATE_DIR = os.path.join(ROOT, ".claude", "phone")
+STATE_DIR = os.path.join(ROOT, ".work", "phone")
 STATE = os.path.join(STATE_DIR, "state.json")
 SHOTS = os.path.join(STATE_DIR, "shots")
 CONTAINER = "esphome-adb"
@@ -131,6 +132,8 @@ def cmd_connect(args):
     print(f"connected; waiting {NOTIFICATION_WAIT}s for the connection notification to disappear")
     time.sleep(NOTIFICATION_WAIT)
     cmd_state([])
+    if not app_in_front():
+        die("the app is not in front; the user may be using the phone. Ask before continuing.")
 
 
 def cmd_stop(_):
@@ -148,7 +151,21 @@ def focus():
 
 
 def app_in_front():
-    return APP in focus()
+    f = focus()
+    if APP in f:
+        return True
+    # The app's own menus and dialogs are focused windows without a package name ("Pop-Up Window"); they count only
+    # while the app's activity is the resumed one underneath (not during a call or in another app).
+    if "Pop-Up Window" in f or "PopupWindow" in f:
+        resumed = [l for l in shell("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l]
+        return any(APP in l for l in resumed)
+    return False
+
+
+def phone_busy():
+    """The user is in a call (or another app): never bring the app to the front over it."""
+    f = focus().lower()
+    return "incall" in f or "call" in f.split("/")[0] or "dialer" in f
 
 
 def screen():
@@ -248,6 +265,8 @@ def cmd_run(steps):
     for step in steps:
         kind, _, value = step.partition(":")
         if kind == "launch":
+            if phone_busy():
+                die(f"not launching: the phone is in a call ({focus()})")
             shell("am", "start", "-n", f"{APP}/.MainActivity")
             time.sleep(2)
         elif not app_in_front():
@@ -272,6 +291,10 @@ def cmd_run(steps):
             swipe(kind, int(value or 1))
         elif kind == "sleep":
             time.sleep(float(value))
+        elif kind == "swipe":
+            x1, y1, x2, y2 = value.split(",")
+            shell("input", "swipe", x1, y1, x2, y2, "400")
+            time.sleep(1)
         elif kind == "xy":
             x, y = value.split(",")
             shell("input", "tap", x, y)
@@ -286,6 +309,8 @@ def cmd_install(_):
     apk = os.path.join(ROOT, "app", "build", "outputs", "apk", "release", "app-release.apk")
     if not os.path.exists(apk):
         die("no release APK: run ./docker/release.sh first")
+    # Only reopen the app afterwards if it was in front: the user may be in a call or another app.
+    was_in_front = app_in_front()
     run(["docker", "cp", apk, f"{CONTAINER}:/tmp/app-release.apk"], check=True)
     for attempt in range(3):
         out = adb("install", "-r", "--no-streaming", "/tmp/app-release.apk")
@@ -297,7 +322,10 @@ def cmd_install(_):
         die("install failed")
     updated = re.search(r"lastUpdateTime=(.*)", shell("dumpsys", "package", APP))
     print(f"installed, lastUpdateTime={updated[1].strip() if updated else '?'}")
-    cmd_run(["launch"])
+    if was_in_front:
+        cmd_run(["launch"])
+    else:
+        die(f"installed but not opened: the app was not in front ({focus()}); the user may be using the phone")
 
 
 def cmd_rotate(args):

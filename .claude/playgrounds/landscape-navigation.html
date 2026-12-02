@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landscape Navigation</title>
+<style>
+  :root { --bg:#0f0f13; --panel:#17171d; --line:#2a2a33; --text:#e6e3ee; --muted:#9a96a8; --accent:#ccbeff; --warn:#ff8a7a; --ok:#7fd99a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display:grid; grid-template-columns: 330px 1fr; min-height:100vh; }
+  .controls { background:var(--panel); border-right:1px solid var(--line); padding:16px; overflow:auto; max-height:100vh; }
+  .main { display:flex; flex-direction:column; min-width:0; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  .group { border-top:1px solid var(--line); padding:12px 0; }
+  .group h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .seg button, .presets button { background:#22222b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  .seg button.on { background:#3a3358; border-color:var(--accent); color:#fff; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button:hover { border-color:var(--accent); }
+  label.row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  label.row span.v { font-family:ui-monospace, Menlo, monospace; color:var(--muted); font-size:12px; }
+  input[type=range] { width:140px; }
+  .lbl { font-size:12px; color:var(--muted); margin:6px 0 4px; }
+  .stage { flex:1; display:flex; align-items:center; justify-content:center; padding:24px; min-height:520px; }
+  .status { display:flex; gap:10px; padding:0 24px 8px; font-size:13px; flex-wrap:wrap; }
+  .pill { padding:4px 10px; border-radius:999px; border:1px solid var(--line); }
+  .pill.bad { color:var(--warn); border-color:#6b3a35; }
+  .pill.good { color:var(--ok); border-color:#2e5a3c; }
+  .prompt { border-top:1px solid var(--line); background:var(--panel); padding:14px 24px; }
+  .prompt pre { white-space:pre-wrap; font:12.5px/1.5 ui-monospace, Menlo, monospace; margin:0 0 10px; color:#d8d4e6; max-height:240px; overflow:auto; }
+  .copy { background:var(--accent); color:#1d1640; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  /* phone */
+  .phone { position:relative; background:#000; border-radius:26px; box-shadow:0 0 0 6px #2b2b33, 0 20px 60px rgba(0,0,0,.6); overflow:hidden; }
+  .phone * { position:absolute; }
+  .abs { position:absolute; }
+  .txt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hatch { background:repeating-linear-gradient(45deg, rgba(255,90,90,.28) 0 6px, rgba(255,90,90,.08) 6px 12px); outline:1px dashed rgba(255,120,120,.7); outline-offset:-1px; pointer-events:none; }
+  .hatch.cut { background:repeating-linear-gradient(-45deg, rgba(255,190,80,.3) 0 6px, rgba(255,190,80,.08) 6px 12px); outline-color:rgba(255,200,90,.8); }
+  .conflict { outline:2px solid #ff5a5a !important; outline-offset:1px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="controls">
+    <h1>Landscape navigation</h1>
+    <div class="sub">ESPHome Controller: where the app's navigation goes, and how content stays clear of the system buttons, camera cutout and gesture handle. Red hatching is the system navigation bar, orange is the camera cutout. Controls drawn under either are outlined in red.</div>
+
+    <div class="group"><h2>Presets</h2><div class="presets" id="presets"></div></div>
+
+    <div class="group"><h2>Phone (try every combination)</h2>
+      <div class="lbl">Rotation</div><div class="seg" data-key="rotation"></div>
+      <div class="lbl">System navigation</div><div class="seg" data-key="sysnav"></div>
+      <label class="row">Camera cutout <input type="checkbox" data-key="cutout"></label>
+      <label class="row">Show insets overlay <input type="checkbox" data-key="overlay"></label>
+    </div>
+
+    <div class="group"><h2>App navigation</h2>
+      <div class="lbl">Wide screens (landscape, or width ≥ 600 dp) use</div><div class="seg" data-key="wideNav"></div>
+      <div class="lbl">Rail side</div><div class="seg" data-key="railSide"></div>
+      <div class="lbl">Rail items</div><div class="seg" data-key="railItems"></div>
+      <label class="row">Rail labels <input type="checkbox" data-key="railLabels"></label>
+      <label class="row">Rail width <span class="v" id="railWidthV"></span><input type="range" min="64" max="104" step="4" data-key="railWidth"></label>
+      <label class="row">Rail background like the header <input type="checkbox" data-key="railTinted"></label>
+    </div>
+
+    <div class="group"><h2>Content</h2>
+      <div class="lbl">Side insets (system buttons, cutout)</div><div class="seg" data-key="sideInsets"></div>
+      <div class="lbl">Header</div><div class="seg" data-key="header"></div>
+      <label class="row">Content in a rounded panel (Google Home) <input type="checkbox" data-key="panel"></label>
+      <label class="row">Max tile columns <span class="v" id="maxColsV"></span><input type="range" min="2" max="6" step="1" data-key="maxCols"></label>
+      <label class="row">Pure black background <input type="checkbox" data-key="black"></label>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="stage" id="stage"></div>
+    <div class="status" id="status"></div>
+    <div class="prompt">
+      <pre id="prompt"></pre>
+      <button class="copy" id="copy">Copy prompt</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const OPTIONS = {
+  rotation: [["portrait","Portrait"],["left","Landscape, top to the left"],["right","Landscape, top to the right"]],
+  sysnav: [["buttons","3 buttons"],["gestures","Swipe gestures"]],
+  wideNav: [["bottom","Bottom bar (today)"],["rail","Navigation rail"]],
+  railSide: [["away","Away from system buttons"],["start","Always left"],["end","Always right"]],
+  sideInsets: [["ignore","Ignored (today)"],["respect","Respected"]],
+  header: [["full","Full width"],["content","Only above content"]],
+  railItems: [["top","Packed at the top (built)"],["spread","Spread over the full height"]],
+};
+// Defaults = what is implemented now, plus the proposed full-height rail.
+const DEFAULTS = { rotation:"left", sysnav:"buttons", cutout:true, overlay:true, wideNav:"rail", railSide:"start", railItems:"spread", railLabels:true, railWidth:76, railTinted:false, sideInsets:"respect", header:"content", panel:false, maxCols:6, black:true };
+const PRESETS = {
+  "Today (bug)": { rotation:"left", sysnav:"buttons", wideNav:"bottom", sideInsets:"ignore", panel:false, header:"full" },
+  "Built today": { railItems:"top" },
+  "Proposed: full-height rail": { railItems:"spread" },
+  "Google Home look": { wideNav:"rail", railSide:"start", railLabels:true, railWidth:96, railTinted:false, sideInsets:"respect", header:"content", panel:true, maxCols:3 },
+  "Rail always right": { wideNav:"rail", railSide:"end", sideInsets:"respect", header:"full", panel:false },
+  "Bottom bar, insets fixed": { wideNav:"bottom", sideInsets:"respect", panel:false },
+};
+const state = { ...DEFAULTS };
+
+// ---------- controls ----------
+function buildControls() {
+  document.querySelectorAll(".seg").forEach(seg => {
+    const key = seg.dataset.key;
+    OPTIONS[key].forEach(([v, t]) => {
+      const b = document.createElement("button"); b.textContent = t; b.dataset.v = v;
+      b.onclick = () => { state[key] = v; updateAll(); };
+      seg.appendChild(b);
+    });
+  });
+  document.querySelectorAll("input[data-key]").forEach(inp => {
+    const key = inp.dataset.key;
+    inp.oninput = () => { state[key] = inp.type === "checkbox" ? inp.checked : Number(inp.value); updateAll(); };
+  });
+  const p = document.getElementById("presets");
+  Object.entries(PRESETS).forEach(([name, values]) => {
+    const b = document.createElement("button"); b.textContent = name;
+    b.onclick = () => { Object.assign(state, DEFAULTS, values); updateAll(); };
+    p.appendChild(b);
+  });
+}
+function syncControls() {
+  document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", state[seg.dataset.key] === b.dataset.v)));
+  document.querySelectorAll("input[data-key]").forEach(inp => { if (inp.type === "checkbox") inp.checked = state[inp.dataset.key]; else inp.value = state[inp.dataset.key]; });
+  document.getElementById("railWidthV").textContent = state.railWidth + " dp";
+  document.getElementById("maxColsV").textContent = state.maxCols;
+}
+
+// ---------- geometry (all in dp) ----------
+function geometry() {
+  const portrait = state.rotation === "portrait";
+  const W = portrait ? 360 : 780, H = portrait ? 780 : 360;
+  const status = 24;
+  const bars = []; // system areas: {x,y,w,h,kind}
+  let navSide = null;
+  if (state.sysnav === "buttons") {
+    if (portrait) bars.push({ x:0, y:H-48, w:W, h:48, kind:"nav" });
+    else { navSide = state.rotation === "left" ? "right" : "left"; bars.push({ x: navSide === "right" ? W-48 : 0, y:0, w:48, h:H, kind:"nav" }); }
+  } else bars.push({ x:0, y:H-20, w:W, h:20, kind:"nav" });
+  let cutSide = null;
+  if (state.cutout) {
+    if (portrait) bars.push({ x:W/2-12, y:4, w:24, h:24, kind:"cut", round:true });
+    else { cutSide = state.rotation === "left" ? "left" : "right"; bars.push({ x: cutSide === "left" ? 0 : W-32, y:0, w:32, h:H, kind:"cut" }); }
+  }
+  // insets as Android reports them
+  const inset = { top: status, bottom: 0, left: 0, right: 0 };
+  bars.forEach(b => {
+    if (b.kind === "nav") {
+      if (b.w === W) inset.bottom = Math.max(inset.bottom, b.h);
+      else if (b.x === 0) inset.left = Math.max(inset.left, b.w); else inset.right = Math.max(inset.right, b.w);
+    } else if (!portrait) { if (b.x === 0) inset.left = Math.max(inset.left, b.w); else inset.right = Math.max(inset.right, b.w); }
+  });
+  return { portrait, W, H, status, bars, inset, navSide, cutSide };
+}
+
+// ---------- render ----------
+let controlsRects = [];
+function render() {
+  const g = geometry();
+  const { W, H, inset, portrait } = g;
+  const stage = document.getElementById("stage");
+  const avail = Math.max(300, stage.clientWidth - 48), availH = Math.max(380, window.innerHeight * 0.55);
+  const s = Math.min(avail / W, availH / H, 1.25);
+  const C = state.black ? { page:"#000", bar:"#1b1a21", card:"#1b1a21", head:"#24232c" } : { page:"#15141b", bar:"#24232c", card:"#24232c", head:"#2c2b35" };
+  const accent = "#ccbeff";
+  const phone = document.createElement("div");
+  phone.className = "phone"; phone.style.width = W*s + "px"; phone.style.height = H*s + "px"; phone.style.background = C.page;
+  controlsRects = [];
+  const el = (x, y, w, h, style = {}, html = "", cls = "", interactive = false) => {
+    const d = document.createElement("div"); d.className = "abs " + cls;
+    Object.assign(d.style, { left:x*s+"px", top:y*s+"px", width:w*s+"px", height:h*s+"px" }, style);
+    d.innerHTML = html; phone.appendChild(d);
+    if (interactive) controlsRects.push({ x, y, w, h, d });
+    return d;
+  };
+  const fs = n => (n*s) + "px";
+
+  const wide = !portrait; // phones: landscape is the wide case
+  const rail = wide && state.wideNav === "rail";
+  const respect = state.sideInsets === "respect";
+  // which side the rail goes on
+  let railSide = null;
+  if (rail) {
+    if (state.railSide === "start") railSide = "left";
+    else if (state.railSide === "end") railSide = "right";
+    else railSide = g.navSide ? (g.navSide === "right" ? "left" : "right") : "left";
+  }
+  const L = respect ? inset.left : 0, R = respect ? inset.right : 0;
+  // rail: background reaches the screen edge; items sit inside the inset on that side
+  let railX = 0, railW = 0, railBgX = 0, railBgW = 0;
+  if (rail) {
+    const sideInset = railSide === "left" ? L : R;
+    railW = state.railWidth; railBgW = railW + sideInset;
+    railBgX = railSide === "left" ? 0 : W - railBgW;
+    railX = railSide === "left" ? sideInset : W - sideInset - railW;
+  }
+  // content area
+  let cx = rail && railSide === "left" ? railBgW : L;
+  let cr = rail && railSide === "right" ? railBgW : R;
+  const bottomBar = !rail;
+  const bottomBarH = bottomBar ? 64 : 0;
+  const bottomInset = inset.bottom; // gesture handle or portrait buttons
+  // header
+  const headFullWidth = state.header === "full" || !rail;
+  const headX = headFullWidth ? 0 : cx, headW = headFullWidth ? W : W - cx - cr;
+  el(headX, 0, headW, inset.top + 64, { background:C.head });
+  el(headX, inset.top + 64, headW, 1, { background:"#49454f" });
+  // status bar text
+  el(Math.max(10, L) + 8, 4, 120, 16, { color:"#ddd", fontSize:fs(11) }, "22:11 · ▣");
+  el(W - Math.max(10, R) - 70, 4, 60, 16, { color:"#ddd", fontSize:fs(11), textAlign:"right" }, "▾ ▮ 51");
+  // header content
+  const hx = Math.max(headX, cx) + 16, hEnd = W - cr - 16;
+  el(hx, inset.top + 18, 220, 30, { color:"#eee", fontSize:fs(20) }, "My dashboard ▾", "txt", true);
+  el(hEnd - 28, inset.top + 18, 28, 28, { color:"#eee", fontSize:fs(18), textAlign:"center" }, "✎", "", true);
+  // rail
+  if (rail) {
+    const railTop = headFullWidth ? inset.top + 65 : 0;
+    el(railBgX, railTop, railBgW, H - railTop, { background: state.railTinted ? C.bar : C.page, zIndex:0 });
+    const items = [["⌂","Dashboard",true],["▭","Devices"],["≡","Discover"],["⚙","Settings"]];
+    const itemH = state.railLabels ? 56 : 44;
+    const top = inset.top + (headFullWidth ? 64 + 12 : 12);
+    // Spread: equal space above, between and below the items, from below the status bar to above the bottom inset.
+    const railBottom = H - bottomInset - 8;
+    const gap = state.railItems === "spread" ? Math.max(4, (railBottom - top - items.length * itemH) / (items.length + 1)) : 4;
+    const first = state.railItems === "spread" ? top + gap : top;
+    if (state.overlay && state.railItems === "spread") el(railX + 4, top, railW - 8, railBottom - top, { outline:"1px dashed rgba(204,190,255,.35)", borderRadius:fs(12), zIndex:1 });
+    items.forEach(([ic, t, on], i) => {
+      const y = first + i * (itemH + gap);
+      if (y + itemH > H - bottomInset) return;
+      const pillW = 56, px = railX + (railW - pillW) / 2;
+      el(px, y + 2, pillW, 30, { background: on ? "#4a4458" : "transparent", borderRadius:fs(16), color:"#eee", textAlign:"center", fontSize:fs(16), lineHeight:fs(30) }, ic, "", true);
+      if (state.railLabels) el(railX, y + 36, railW, 16, { color: on ? "#fff" : "#bbb", fontSize:fs(11), textAlign:"center" }, t, "txt");
+    });
+  }
+  // content panel
+  const top = inset.top + 64 + 12;
+  const contentBottom = H - (bottomBar ? bottomBarH + bottomInset : 0);
+  let px = cx + 16, pw = W - cx - cr - 32;
+  if (state.panel && rail) {
+    el(cx + 6, top - 4, W - cx - cr - 12, H - top + 40, { background:"#17161d", borderRadius:fs(22) });
+    px = cx + 22; pw = W - cx - cr - 44;
+  }
+  // section header
+  el(px, top, 200, 22, { color:accent, fontSize:fs(15) }, "☀ mano lempa", "txt");
+  el(px + pw - 20, top, 20, 22, { color:"#ddd", fontSize:fs(14), textAlign:"center" }, "⌄", "", true);
+  // tiles
+  const cols = Math.max(2, Math.min(state.maxCols, Math.floor((pw + 12) / 152)));
+  const gap = 12, tw = (pw - gap * (cols - 1)) / cols, th = 112;
+  const tiles = [["💡","Dimmable LED","Waiting for state",true],["💡","RGB LED","Waiting for state",true],["⏳","Sleep timer remaining","—",false],["⏱","Sleep timer","—",false],["🔘","Relay 1","On",true],["↻","ESP restart","Unknown",true],["⚡","BL0937 Power","0.0 W",false],["📶","WiFi Signal","-50 dBm",false]];
+  tiles.forEach(([ic, name, st, power], i) => {
+    const r = Math.floor(i / cols), c = i % cols;
+    const x = px + c * (tw + gap), y = top + 32 + r * (th + gap);
+    if (y > H) return;
+    el(x, y, tw, th, { background:C.card, borderRadius:fs(18), zIndex:0 });
+    el(x + 14, y + 12, 24, 24, { fontSize:fs(18), filter:"grayscale(.4)" }, ic);
+    if (power) el(x + tw - 46, y + 8, 36, 36, { borderRadius:"50%", background: name === "Relay 1" ? accent : "#2f2e37", color: name === "Relay 1" ? "#302269" : "#999", textAlign:"center", lineHeight:fs(36), fontSize:fs(16) }, "⏻", "", true);
+    el(x + 14, y + 52, tw - 28, 20, { color:"#ddd", fontSize:fs(13) }, name, "txt");
+    el(x + 14, y + 74, tw - 28, 18, { color:"#999", fontSize:fs(11.5) }, st, "txt");
+  });
+  // bottom bar (portrait or "bottom" choice)
+  if (bottomBar) {
+    const by = H - bottomInset - bottomBarH;
+    el(0, by, W, bottomBarH + bottomInset, { background:C.bar });
+    const bx = respect ? L : 0, bw = W - bx - (respect ? R : 0);
+    ["Dashboard","Devices","Discover","Settings"].forEach((t, i) => {
+      const iw = bw / 4, ix = bx + i * iw;
+      el(ix + iw/2 - 28, by + 8, 56, 30, { background: i === 0 ? "#4a4458" : "transparent", borderRadius:fs(16), color:"#eee", textAlign:"center", lineHeight:fs(30), fontSize:fs(15) }, ["⌂","▭","≡","⚙"][i], "", true);
+      el(ix, by + 42, iw, 16, { color:"#ccc", fontSize:fs(11), textAlign:"center" }, t, "txt");
+    });
+  }
+  // system bars drawn on top
+  g.bars.forEach(b => {
+    if (b.kind === "nav") {
+      const box = el(b.x, b.y, b.w, b.h, { zIndex:5 });
+      if (state.sysnav === "buttons") {
+        const vertical = b.h > b.w;
+        ["‹","○","|||"].forEach((sym, i) => {
+          const d = document.createElement("div"); d.className = "abs";
+          const t = (i + 0.5) / 3;
+          Object.assign(d.style, vertical ? { left:"0", width:"100%", top:`calc(${t*100}% - ${fs(10)})`, textAlign:"center" } : { top:"0", height:"100%", left:`calc(${t*100}% - ${fs(14)})`, width:fs(28), textAlign:"center", lineHeight:b.h*s+"px" },
+            { color:"#ddd", fontSize:fs(16) });
+          d.textContent = vertical ? (b.x > 0 ? ["‹","○","|||"][i] : ["|||","○","‹"][i]) : sym; box.appendChild(d);
+        });
+      } else {
+        const d = document.createElement("div"); d.className = "abs";
+        Object.assign(d.style, { left:`calc(50% - ${fs(60)})`, width:fs(120), top:fs(8), height:fs(4), borderRadius:fs(2), background:"#aaa" }); box.appendChild(d);
+      }
+      if (state.overlay) el(b.x, b.y, b.w, b.h, { zIndex:6 }, "", "hatch");
+    } else {
+      if (b.round) el(b.x, b.y, b.w, b.h, { background:"#000", borderRadius:"50%", zIndex:7 });
+      else el(b.x + (b.x === 0 ? 8 : 0), H/2 - 12, 22, 22, { background:"#000", borderRadius:"50%", zIndex:7, boxShadow:"0 0 0 2px #222" });
+      if (state.overlay) el(b.x, b.y, b.w, b.h, { zIndex:6 }, "", "hatch cut");
+    }
+  });
+  // conflicts: interactive controls overlapping a system area
+  const hits = controlsRects.filter(r => g.bars.some(b => r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y && !(b.kind === "nav" && state.sysnav === "gestures" && r.y + r.h <= b.y + 4)));
+  hits.forEach(h => h.d.classList.add("conflict"));
+  stage.innerHTML = ""; stage.appendChild(phone);
+  return { g, rail, railSide, cols, hits: hits.length, respect };
+}
+
+// ---------- status + prompt ----------
+function updateStatus(r) {
+  const st = document.getElementById("status");
+  const navWhere = r.g.navSide ? `system buttons on the ${r.g.navSide}` : (state.sysnav === "gestures" ? "gesture handle at the bottom" : "system buttons at the bottom");
+  const parts = [
+    `<span class="pill">${r.g.portrait ? "Portrait" : "Landscape"} · ${navWhere}${r.g.cutSide ? ` · camera on the ${r.g.cutSide}` : ""}</span>`,
+    `<span class="pill">${r.rail ? `Rail on the ${r.railSide}` : "Bottom bar"} · ${r.cols} tile columns</span>`,
+    r.hits ? `<span class="pill bad">${r.hits} control${r.hits > 1 ? "s" : ""} under system buttons or cutout</span>` : `<span class="pill good">Nothing under system buttons or cutout</span>`,
+  ];
+  st.innerHTML = parts.join("");
+}
+
+function updatePrompt(r) {
+  const lines = [];
+  lines.push("Make the ESPHome Controller app work in landscape without anything under the system buttons, the camera cutout or the gesture handle, following the rules in AGENTS.md › System bars, keyboard and windows (insets only in AppScreen.kt / AppWindows.kt, read from WindowInsets at runtime, enforced by WindowInsetsRulesTest).");
+  const nav = [];
+  if (state.wideNav === "rail") {
+    const side = state.railSide === "away" ? "on the side away from the system navigation buttons (left when the buttons are on the right, right when they are on the left; left with gesture navigation)" : state.railSide === "start" ? "always on the left" : "always on the right";
+    nav.push(`On wide windows (landscape, or width ≥ 600 dp) replace the bottom bar with a navigation rail ${side}, ${state.railWidth} dp wide, ${state.railLabels ? "with labels under the icons" : "icons only"} (same four destinations and selected-pill style as the bottom bar; the existing navLabels setting should also control rail labels).`);
+    if (state.railItems === "spread") nav.push("Spread the rail's four items over its full height: the rail column runs from below the status bar to above the bottom inset (gesture handle), and the items get equal space above, between and below them (Arrangement.SpaceEvenly), with at least 4 dp between items on short windows. Keep the item size and the selected pill unchanged.");
+    nav.push(`The rail's background ${state.railTinted ? "uses the header/bottom-bar tint" : "matches the page background"} and reaches the screen edge; its items sit inside the side inset (display cutout or system buttons on that side), and it starts ${state.header === "full" ? "below the full-width header" : "at the top, beside a header that only spans the content"}.`);
+    nav.push("Portrait phones keep the bottom bar unchanged.");
+  } else {
+    nav.push("Keep the bottom bar in landscape, but lay its items out inside the side insets so none sit under the system buttons or cutout; its background still reaches the screen edges.");
+  }
+  lines.push(nav.join(" "));
+  if (state.sideInsets === "ignore") {
+    lines.push("Note: with side insets ignored this layout reproduces today's bug (header actions such as the edit pencil and tile controls end up under the system buttons or camera cutout in landscape); choose 'Respected' before implementing.");
+  } else {
+    lines.push("Apply the horizontal safe-drawing insets (navigation bar + display cutout, start and end) once in AppScreen: the page column, header content (title and action buttons such as the edit pencil) and lists stay inside them, while backgrounds (header tint, rail, page) still draw edge to edge. Bottom insets keep working as today through LocalPageBottomInset. FullScreenDialog and AppBottomSheet must respect the same horizontal insets (the sheet stays centred within the safe area, max 640 dp).");
+  }
+  const extra = [];
+  if (state.panel && state.wideNav === "rail") extra.push("put the page content in a rounded panel next to the rail, like the Google Home app");
+  if (state.maxCols !== DEFAULTS.maxCols) extra.push(`allow up to ${state.maxCols} automatic tile columns in landscape`);
+  else extra.push("let automatic tile columns grow with the available width (up to 4)");
+  lines.push("Also " + extra.join(", and ") + ".");
+  lines.push("Extend WindowInsetsRulesTest if a new inset API is needed, update AGENTS.md (System bars section and Current state), and verify on the phone in both landscape rotations with 3-button and gesture navigation: screenshot Dashboard, Devices, Settings, Edit device, the entity picker and both sheets, checking that the edit pencil, rail items and tile buttons are fully visible and nothing sits under the system buttons or camera cutout.");
+  document.getElementById("prompt").textContent = lines.join("\n\n");
+}
+
+function updateAll() { syncControls(); const r = render(); updateStatus(r); updatePrompt(r); }
+document.getElementById("copy").onclick = async () => {
+  const b = document.getElementById("copy");
+  try { await navigator.clipboard.writeText(document.getElementById("prompt").textContent); b.textContent = "Copied!"; }
+  catch { b.textContent = "Select the text and copy"; }
+  setTimeout(() => b.textContent = "Copy prompt", 1400);
+};
+window.addEventListener("resize", () => updateAll());
+buildControls();
+const hashPreset = decodeURIComponent((location.hash.match(/preset=([^&]+)/) || [])[1] || "");
+if (PRESETS[hashPreset]) Object.assign(state, DEFAULTS, PRESETS[hashPreset]);
+const hashRot = (location.hash.match(/rotation=([^&]+)/) || [])[1]; if (hashRot) state.rotation = hashRot;
+const hashNav = (location.hash.match(/sysnav=([^&]+)/) || [])[1]; if (hashNav) state.sysnav = hashNav;
+updateAll();
+</script>
+</body>
+</html>
