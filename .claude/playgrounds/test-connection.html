@@ -205,17 +205,17 @@ function status(){ return `<div class="status"><span>20:14</span><span>▾ ▴ �
 function failText(){ return S.failDetail==="reason" ? `Failed <span class="why">· ${REASON[S.outcome]}</span>` : "Failed"; }
 function resultLine(st){
   if (S.result!=="line") return "";
-  if (st==="ok") return `<div class="res ok">${I.check}Connection works</div>`;
-  if (st==="fail") return `<div class="res fail">${I.x}${failText()}</div>`;
+  if (st==="ok") return `<div class="res ok">Connection works</div>`;
+  if (st==="fail") return `<div class="res fail">${failText()}</div>`;
   return "";
 }
 function testButton(st, cls, id, label="Test connection"){
   if (st==="running") return `<div class="btn ${cls}" id="${id}"><div class="spin"></div>Testing…</div>`;
-  if (S.result==="button" && st==="ok") return `<div class="btn ok" id="${id}">${I.check}Works</div>`;
-  if (S.result==="button" && st==="fail") return `<div class="btn fail" id="${id}">${I.x}${S.failDetail==="reason"?"Failed · "+REASON[S.outcome]:"Failed"} · retry</div>`;
+  if (S.result==="button" && st==="ok") return `<div class="btn ok" id="${id}">Works</div>`;
+  if (S.result==="button" && st==="fail") return `<div class="btn fail" id="${id}">${S.failDetail==="reason"?"Failed · "+REASON[S.outcome]:"Failed"} · retry</div>`;
   return `<div class="btn ${cls}" id="${id}">${label}</div>`;
 }
-function snack(o){ return o ? `<div class="snack ${o.kind}"><span class="dot">${o.kind==="ok"?"✓":"✕"}</span>${o.text}</div>` : ""; }
+function snack(o){ return o ? `<div class="snack ${o.kind}">${o.text}</div>` : ""; }
 function runTest(obj, done){
   obj.test="running"; obj.snack=null; render();
   setTimeout(()=>{
@@ -235,8 +235,8 @@ function connCard(prefix, obj){
   if (S.mode==="encrypted") inner += `<div class="inset"><div class="field"><i>Encryption key</i><input id="${prefix}-key" value="${prefix==="e"?"••••••••••••••••••••••••••••••••••••••••••••":(A.key||"")}" placeholder="Base64 key from the device's YAML"></div></div>`;
   if (prefix==="e" && S.editPlace==="cardaction") {
     const st = obj.test==="running" ? `<span class="trail run"><div class="spin"></div>Testing…</span>`
-      : obj.test==="ok" ? `<span class="trail ok">${I.check}Connection works</span>`
-      : obj.test==="fail" ? `<span class="trail fail">${I.x}${failText()}</span>` : `<span></span>`;
+      : obj.test==="ok" ? `<span class="trail ok">Connection works</span>`
+      : obj.test==="fail" ? `<span class="trail fail">${failText()}</span>` : `<span></span>`;
     inner += `<div class="cardacts">${st}<div class="tbtn" id="e-test">${obj.test==="fail"?"Test again":"Test connection"}</div></div>`;
   }
   if (prefix==="e" && S.editPlace==="cardbtn") {
@@ -266,7 +266,7 @@ function addGate(){
     if (A.test==="ok") btns = `<div class="btn ${nextLocked?"filled dis":"filled"}" id="a-next">${next}</div>`;
     else if (A.test==="running") btns = `<div class="btn filled"><div class="spin"></div>Testing…</div>`;
     else btns = `<div class="btn filled ${testLocked?"dis":""}" id="a-test">${A.test==="fail"?"Test again":"Test connection"}</div>`;
-    const ln = A.test==="fail" ? `<div class="res fail">${I.x}${failText()}</div>` : A.test==="ok" ? `<div class="res ok">${I.check}Connection works</div>` : "";
+    const ln = A.test==="fail" ? `<div class="res fail">${failText()}</div>` : A.test==="ok" ? `<div class="res ok">Connection works</div>` : "";
     if (testLocked && S.lockedHint==="hint") hint = `<div class="hintline">Tick the box to test the connection</div>`;
     return `<div class="gate">${ackBlock()}${ln}${btns}${hint}</div>`;
   }
@@ -313,8 +313,8 @@ function editPhone(){
   if (S.editPlace==="save") body += `<div class="hintline" style="text-align:left">${E.dirty?"Connection settings changed: Save tests them first.":"Change the type, key or port to see Save test first."}</div>`;
   if (S.editPlace==="actionrow") {
     const tr = E.test==="running" ? `<span class="trail run"><div class="spin"></div></span>`
-      : E.test==="ok" ? `<span class="trail ok">${I.check}Works</span>`
-      : E.test==="fail" ? `<span class="trail fail">${I.x}Failed</span>` : "";
+      : E.test==="ok" ? `<span class="trail ok">Works</span>`
+      : E.test==="fail" ? `<span class="trail fail">Failed</span>` : "";
     const why = E.test==="fail" ? `<span style="color:var(--onv)">${LONG_REASON[S.outcome]}</span>` : "";
     body += `<div class="card act"><div class="lrow" id="e-test"><div class="ic" style="background:var(--pcon);color:var(--onPcon)">${I.test}</div><div class="tx"><b>Test connection</b>${why}</div>${tr}</div></div>`;
   }
@@ -389,7 +389,7 @@ function renderPrompt(){
   L.push("- Remove the Test connection row from the Connection card, and move the unencrypted explanation and the \"I understand, connect without encryption\" checkbox out of the Connection card.");
   L.push(`- At the ${S.addPlace==="end"?"end of the page, after the Address card":"bottom of the screen, pinned above the system bar (the page scrolls above it)"}, in this order: ${S.mode==="plain"||true?"the checkbox (only for an unencrypted connection), ":""}${S.result==="line"||S.addLayout==="morph"?"the result line, ":""}then the buttons.`);
   L.push("- Checkbox: " + {plain:"\"I understand, connect without encryption\" with one smaller line under it: \"Others on this Wi-Fi can see and control this device.\"", card:"in its own card, with the line \"Others on this Wi-Fi can see and control this device.\"", short:"just \"I understand, connect without encryption\", no extra line."}[S.ackStyle] + ` It must be ticked before ${S.ackGate==="test"?"Test connection can run":"the next button unlocks (testing works without it)"}.`);
-  if (S.addLayout==="morph") L.push(`- One full-width filled button: \"Test connection\" → \"Testing…\" with a spinner → on success it becomes \"${S.nextLabel}\" with \"✓ Connection works\" above it; on failure it reads \"Test again\" with \"✕ ${S.failDetail==="reason"?"Failed · <short reason>":"Failed"}\" above it.`);
+  if (S.addLayout==="morph") L.push(`- One full-width filled button: \"Test connection\" → \"Testing…\" with a spinner → on success it becomes \"${S.nextLabel}\" with \"Connection works\" above it; on failure it reads \"Test again\" with \"${S.failDetail==="reason"?"Failed · <short reason>":"Failed"}\" above it.`);
   else L.push(`- Buttons ${S.addLayout==="stack"?"stacked, full width":"side by side"}: outlined \"Test connection\" ${S.addLayout==="stack"?"above":"left of"} filled \"${S.nextLabel}\". \"${S.nextLabel}\" stays disabled until a test with the current settings passes.`);
   if (S.lockedHint==="hint") L.push("- While a button is locked, show one hint line under the buttons: \"Test the connection first\" (or \"Tick the box to …\").");
   L.push(`- Changing the connection type, key, credentials, address or port clears the result and locks \"${S.nextLabel}\" again. A passed test is reused by ${S.nextLabel} (no second probe), as now.`);
@@ -397,8 +397,8 @@ function renderPrompt(){
   L.push("Edit device:");
   L.push("- Remove the Test connection row (and its device-details result) from the Connection card.");
   L.push({
-    actionrow:"- Put Test connection in its own card after the Address card, directly above the Remove device card and built the same way: one AppListRow with a round tonal icon (primary container) and the title \"Test connection\" in the primary colour, no subtitle and no chevron, exactly like Remove device is in the error colour. Tapping the row tests the unsaved settings. The result sits at the end of the row instead of under it: a small spinner while testing, then green ✓ \"Works\" or red ✕ \"Failed\" (overrides the result display below for Edit device). When it fails, the row gets a second line (secondary text colour) with the reason in a short sentence, e.g. \"The encryption key is wrong\", \"The device did not answer\", \"The device requires encryption\" (reuse failureReason / the SetupException messages; never an address). The second line goes away when the settings change or a test passes.",
-    cardaction:"- Put a text button \"Test connection\" (primary colour, like a card action) at the bottom-right of the Connection card, below the type row and key fields. The result shows on the same line at the left: spinner \"Testing…\", green ✓ \"Connection works\" or red ✕ \"Failed\" (then the button reads \"Test again\"). It tests the unsaved settings.",
+    actionrow:"- Put Test connection in its own card after the Address card, directly above the Remove device card and built the same way: one AppListRow with a round tonal icon (primary container) and the title \"Test connection\" in the primary colour, no subtitle and no chevron, exactly like Remove device is in the error colour. Tapping the row tests the unsaved settings. The result sits at the end of the row instead of under it: a small spinner while testing, then green \"Works\" or red \"Failed\" (overrides the result display below for Edit device). When it fails, the row gets a second line (secondary text colour) with the reason in a short sentence, e.g. \"The encryption key is wrong\", \"The device did not answer\", \"The device requires encryption\" (reuse failureReason / the SetupException messages; never an address). The second line goes away when the settings change or a test passes.",
+    cardaction:"- Put a text button \"Test connection\" (primary colour, like a card action) at the bottom-right of the Connection card, below the type row and key fields. The result shows on the same line at the left: spinner \"Testing…\", green \"Connection works\" or red \"Failed\" (then the button reads \"Test again\"). It tests the unsaved settings.",
     cardbtn:"- Put a full-width tonal \"Test connection\" button at the bottom of the Connection card (below the type row and key fields). It tests the unsaved settings.",
     header:"- Put a Test connection icon button in the header, left of Save. It tests the unsaved settings; the icon shows a spinner while testing and the result is a snackbar.",
     end:"- Put an outlined full-width \"Test connection\" button at the end of the page, after the Address card and before Remove device. It tests the unsaved settings.",
@@ -406,7 +406,7 @@ function renderPrompt(){
   }[S.editPlace]);
   L.push("");
   const res = S.editPlace==="header" && S.result!=="snack" ? `${label("result")} (header icon in Edit device always uses a snackbar)` : label("result");
-  L.push(`Result display (both screens): ${res}. ${{line:"A single line: green ✓ \"Connection works\" or red ✕ \"Failed\".",button:"The test button itself turns green with ✓ \"Works\" or red with ✕ \"Failed\"; tapping it again retests.",snack:"A snackbar: \"Connection works\" or \"Connection failed\"."}[S.result]} ${S.failDetail==="reason"?"On failure add one short reason (\"wrong key\", \"no answer\", \"encryption required\"), no addresses.":"On failure show only \"Failed\", no reason."} Status colours (online/error roles) always come with the text. Colours from Palette.kt roles only (DESIGN_RULES).`);
+  L.push(`Result display (both screens): ${res}. ${{line:"A single line: green \"Connection works\" or red \"Failed\".",button:"The test button itself turns green with \"Works\" or red with \"Failed\"; tapping it again retests.",snack:"A snackbar: \"Connection works\" or \"Connection failed\"."}[S.result]} ${S.failDetail==="reason"?"On failure add one short reason (\"wrong key\", \"no answer\", \"encryption required\"), no addresses.":"On failure show only \"Failed\", no reason."} No check or cross icons in any result: only the word in the status colour (online for success, error for failure). Colours from Palette.kt roles only (DESIGN_RULES).`);
   document.getElementById("prompt").textContent = L.join("\n");
 }
 document.getElementById("copy").onclick = ()=>{ navigator.clipboard.writeText(document.getElementById("prompt").textContent); const b=document.getElementById("copy"); b.textContent="Copied"; setTimeout(()=>b.textContent="Copy prompt",1200); };
