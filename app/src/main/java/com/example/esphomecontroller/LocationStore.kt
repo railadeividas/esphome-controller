@@ -8,6 +8,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+/** Locations created on a fresh install (nothing saved yet); the user can rename or delete them. */
+val DEFAULT_LOCATIONS = listOf("Home", "Office", "Car")
+
 /**
  * Devices, locations and preferences. Devices belong to the app and are each assigned to at most one
  * location ([Device.locationId]); locations only organise devices. Dashboards are separate ([DashboardStore]).
@@ -82,7 +85,7 @@ class LocationStore(private val prefs: SharedPreferences) {
             if (id.isBlank()) continue
             locations += Location(id, obj.optString("name", "Location"))
         }
-        if (locations.isEmpty()) locations += Location(UUID.randomUUID().toString(), "My location")
+        if (locations.isEmpty()) DEFAULT_LOCATIONS.forEach { locations += Location(UUID.randomUUID().toString(), it) }
         rawLocations = locations
         val arr = try { JSONArray(prefs.getString("devices", "[]")) } catch (_: Exception) { JSONArray() }
         devices = (0 until arr.length()).mapNotNull { runCatching { parseDevice(arr.getJSONObject(it)) }.getOrNull() }

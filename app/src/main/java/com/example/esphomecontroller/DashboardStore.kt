@@ -132,6 +132,9 @@ sealed interface DashboardTemplate {
     data object ByType : DashboardTemplate
 }
 
+/** Name of the dashboard created on a fresh install (nothing saved yet). */
+const val DEFAULT_DASHBOARD_NAME = "Home"
+
 /** User-created dashboards, persisted as JSON in the app preferences. One dashboard is the default. */
 class DashboardStore(private val prefs: SharedPreferences) {
     var dashboards by mutableStateOf<List<Dashboard>>(emptyList()); private set
@@ -141,7 +144,7 @@ class DashboardStore(private val prefs: SharedPreferences) {
 
     init {
         dashboards = load()
-        if (dashboards.isEmpty()) dashboards = listOf(Dashboard(UUID.randomUUID().toString(), "My dashboard"))
+        if (dashboards.isEmpty()) dashboards = listOf(Dashboard(UUID.randomUUID().toString(), DEFAULT_DASHBOARD_NAME))
         defaultId = prefs.getString("defaultDashboard", null)?.takeIf { id -> dashboards.any { it.id == id } } ?: dashboards.first().id
         selectedId = defaultId
     }
