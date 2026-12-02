@@ -104,6 +104,19 @@ fun afterProbe(mode: String?, result: ProbeResult): ProbeStep = when (result) {
     }
 }
 
+/**
+ * A device already in the app at [endpoint] (same host, ignoring case and a trailing dot, and port), or whose id is the
+ * node name [nodeName] a lookup reported (discovered devices are saved under their mDNS service name, which is the
+ * node name). Keeps Enter an address from adding a device twice.
+ */
+fun existingDevice(devices: List<LocationStore.Device>, endpoint: Endpoint?, nodeName: String? = null): LocationStore.Device? {
+    fun host(h: String) = h.lowercase().trimEnd('.')
+    endpoint?.let { e ->
+        devices.firstOrNull { d -> splitAddress(d.address).let { (h, p) -> host(h) == host(e.host) && p.toIntOrNull() == e.port } }?.let { return it }
+    }
+    return nodeName?.takeIf { it.isNotBlank() }?.let { n -> devices.firstOrNull { it.id.equals(n, ignoreCase = true) } }
+}
+
 /** "2 lights · 1 switch · 6 sensors" from a probe's entity kinds, in a fixed order; empty when none. */
 fun entityKindsSummary(kinds: Map<String, Int>): String {
     val names = linkedMapOf(

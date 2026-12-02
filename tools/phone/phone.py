@@ -17,6 +17,7 @@ Usage (from the repository root):
         shot:NAME        screenshot to .work/phone/shots/NAME.png
         tap:TEXT         tap the element whose text or content description is TEXT (scrolls down to find it)
         long:TEXT        long-press it
+        type:TEXT        type TEXT into the focused field (no secrets)
         back             system back
         up[:N] down[:N]  scroll the page content up (towards the end) or down, N times
         sleep:S          wait S seconds
@@ -284,6 +285,10 @@ def cmd_run(steps):
             x, y = center(locate(value))
             shell("input", "swipe", str(x), str(y), str(x), str(y), "900")
             time.sleep(1.5)
+        elif kind == "type":
+            # Types into the focused field. `input text` needs spaces as %s; never use it for secrets (it shows up in shell history).
+            shell("input", "text", value.replace(" ", "%s"))
+            time.sleep(0.8)
         elif kind == "back":
             shell("input", "keyevent", "BACK")
             time.sleep(1.2)

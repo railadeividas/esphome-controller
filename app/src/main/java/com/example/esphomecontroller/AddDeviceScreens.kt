@@ -26,6 +26,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -532,23 +534,31 @@ private fun FinishStep(
  * name and whether it needs a key, then continues to the same connect step as a found device.
  */
 @Composable
-fun ManualAddressScreen(store: LocationStore, onBack: () -> Unit, onFound: (AddCandidate) -> Unit) {
+fun ManualAddressScreen(store: LocationStore, onBack: () -> Unit, onFound: (AddCandidate) -> Unit, onOpenDevice: (String) -> Unit) {
     BackHandler(onBack = onBack)
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var looking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var unreachable by remember { mutableStateOf<Endpoint?>(null) }
+    /** A device already in the app at this address: offered to open instead of adding it twice. */
+    var existing by remember { mutableStateOf<LocationStore.Device?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
 
     fun candidate(e: Endpoint, name: String, advert: EncryptionAdvert, lookup: ProbeResult.Success? = null) =
         AddCandidate("manual:${UUID.randomUUID()}", name, e.host, e.port, advert, joinAddress(e.host, e.port), followDiscovery = false, lookup = lookup)
 
     fun find() {
         val e = parseAddressInput(text) ?: run { error = "Enter a host name or IP address, optionally with :port."; return }
-        error = null; unreachable = null; looking = true
+        error = null; unreachable = null; existing = null
+        existingDevice(store.devices, e)?.let { existing = it; return }
+        looking = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { probeNative(e.host, e.port, null, connectTimeoutMs = store.connection.connectTimeoutMs) }
             looking = false
+            // The same device saved under another address (e.g. its IP here, its host name in the app).
+            existingDevice(store.devices, null, (result as? ProbeResult.Success)?.info?.name)?.let { existing = it; return@launch }
             when (val step = afterProbe(null, result)) {
                 is ProbeStep.Ask -> onFound(candidate(e, step.lookup?.info?.displayName?.ifBlank { null } ?: e.host,
                     if (step.mode == "encrypted") EncryptionAdvert.REQUIRED else EncryptionAdvert.NONE, step.lookup))
@@ -562,12 +572,16 @@ fun ManualAddressScreen(store: LocationStore, onBack: () -> Unit, onFound: (AddC
     ScreenHeader("Enter an address", subtitle = "For devices that are not found", navigation = HeaderNavigation.back("Back", onBack))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomPadding(), verticalArrangement = Arrangement.spacedBy(PageGap)) {
         OutlinedTextField(
-            text, { text = it; error = null; unreachable = null }, label = { Text("Address") }, singleLine = true, enabled = !looking,
+            text, { text = it; error = null; unreachable = null; existing = null }, label = { Text("Address") }, singleLine = true, enabled = !looking,
             placeholder = { Text("kitchen-plug.local") }, isError = error != null && unreachable == null,
             supportingText = { Text("An IP address or host name. Add :port only if it is not $NATIVE_PORT.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { find() }),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )
+        existing?.let { d ->
+            NoteRow(Icons.Default.Info, "${d.name} is already in the app at this address.")
+            OutlinedButton(onClick = { onOpenDevice(d.id) }, modifier = Modifier.fillMaxWidth()) { Text("Open ${d.name}") }
+        }
         if (looking) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text("Looking for the device…", style = MaterialTheme.typography.bodyMedium)

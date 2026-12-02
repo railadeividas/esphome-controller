@@ -80,4 +80,16 @@ class AddDeviceTest {
         assertNull(findProvisioned("esp32-unnamed", "A0:B1:C2:D3:E4:FF", listOf(other, relay)))
         assertNull(findProvisioned("", "not a mac", listOf(other, relay)))
     }
+
+    @Test fun existingDeviceMatchesAddressOrNodeName() {
+        val plug = LocationStore.Device("plug-a", "Plug A", "plug-a.local:6053")
+        val lamp = LocationStore.Device("manual:1", "Lamp", "192.0.2.10:6053")
+        val devices = listOf(plug, lamp)
+        assertEquals(plug, existingDevice(devices, parseAddressInput("PLUG-A.local.")))
+        assertEquals(lamp, existingDevice(devices, parseAddressInput("192.0.2.10")))
+        assertNull(existingDevice(devices, parseAddressInput("192.0.2.10:80")))
+        assertNull(existingDevice(devices, parseAddressInput("192.0.2.11")))
+        assertEquals(plug, existingDevice(devices, parseAddressInput("192.0.2.20"), "Plug-A"))
+        assertNull(existingDevice(devices, null, ""))
+    }
 }
