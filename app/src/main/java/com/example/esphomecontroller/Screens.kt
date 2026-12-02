@@ -243,11 +243,12 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
 
 /** Static device information: connection settings and what the firmware reports, no live status. */
 private fun deviceFacts(device: LocationStore.Device, details: DeviceDetails?, area: String?): List<Pair<String, String>> =
-    listOf(
+    // The device's own names first, so a device renamed in the app can still be matched to its firmware.
+    listOf("ESPHome name" to details?.name, "Friendly name" to details?.friendlyName).mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } } + listOf(
         "Address" to device.address,
         "Interface" to if (device.isWeb) "Web server" else "Native API",
         "Security" to securityLabel(device),
-    ) + listOf("Area" to area, "ESPHome area" to details?.area, "Model" to details?.model, "Manufacturer" to details?.manufacturer, "ESPHome" to details?.esphomeVersion, "Project" to details?.project)
+    ) + listOf("Area" to area, "ESPHome area" to details?.area, "Model" to details?.model, "Manufacturer" to details?.manufacturer, "ESPHome" to details?.esphomeVersion, "Project name" to details?.projectName, "Project version" to details?.projectVersion)
         .mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } }
 
 /** Live device logs for the current connection; kept in memory only, never saved or shared. */

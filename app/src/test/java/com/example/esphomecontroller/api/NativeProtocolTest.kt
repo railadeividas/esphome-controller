@@ -23,8 +23,9 @@ class NativeProtocolTest {
     @Test fun decodesHelloKeepaliveAndDeviceInfoWithoutIdentifiers() {
         val hello = decodeNativeFrame(frame(2, Api.HelloResponse.newBuilder().setApiVersionMajor(1).setApiVersionMinor(12).setKeepaliveInterval(30).build()))
         assertEquals(NativeEvent.Hello(1, 12, 30), hello)
-        val info = decodeNativeFrame(frame(10, Api.DeviceInfoResponse.newBuilder().setModel("esp32dev").setEsphomeVersion("2026.11.0").setMacAddress("00:00:00:00:00:00").setProjectName("acme.plug").setProjectVersion("1.2").build()))
-        assertEquals(NativeEvent.Info(DeviceDetails("esp32dev", "", "2026.11.0", "acme.plug 1.2")), info)
+        val info = decodeNativeFrame(frame(10, Api.DeviceInfoResponse.newBuilder().setModel("esp32dev").setEsphomeVersion("2026.11.0").setMacAddress("00:00:00:00:00:00").setProjectName("acme.plug").setProjectVersion("1.2").setName("plug-1").setFriendlyName("Desk plug").build()))
+        // Names and project are kept (the MAC address is not), so a device renamed in the app can still be found.
+        assertEquals(NativeEvent.Info(DeviceDetails("esp32dev", "", "2026.11.0", "acme.plug", "1.2", name = "plug-1", friendlyName = "Desk plug")), info)
         val withArea = decodeNativeFrame(frame(10, Api.DeviceInfoResponse.newBuilder().setSuggestedArea("Old area").setArea(Api.AreaInfo.newBuilder().setName("Hallway")).build())) as NativeEvent.Info
         assertEquals("Hallway", withArea.details.area)
         assertEquals("Bedroom", (decodeNativeFrame(frame(10, Api.DeviceInfoResponse.newBuilder().setSuggestedArea("Bedroom").build())) as NativeEvent.Info).details.area)

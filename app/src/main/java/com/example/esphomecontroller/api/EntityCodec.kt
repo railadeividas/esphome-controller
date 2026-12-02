@@ -15,10 +15,16 @@ object EntityCodec {
         if (array == null) emptyList() else (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { runCatching { decode(it) }.getOrNull() } }
 
     fun encodeDetails(d: DeviceDetails): JSONObject =
-        JSONObject().put("model", d.model).put("manufacturer", d.manufacturer).put("esphomeVersion", d.esphomeVersion).put("project", d.project).put("area", d.area)
+        JSONObject().put("model", d.model).put("manufacturer", d.manufacturer).put("esphomeVersion", d.esphomeVersion)
+            .put("projectName", d.projectName).put("projectVersion", d.projectVersion).put("area", d.area).put("name", d.name).put("friendlyName", d.friendlyName)
 
     fun decodeDetails(o: JSONObject?): DeviceDetails? =
-        o?.let { DeviceDetails(it.optString("model"), it.optString("manufacturer"), it.optString("esphomeVersion"), it.optString("project"), it.optString("area")) }
+        o?.let {
+            // Caches written before the project was split keep "name version" in "project" until the device reconnects.
+            DeviceDetails(it.optString("model"), it.optString("manufacturer"), it.optString("esphomeVersion"),
+                it.optString("projectName").ifBlank { it.optString("project") }, it.optString("projectVersion"), it.optString("area"),
+                it.optString("name"), it.optString("friendlyName"))
+        }
 
     private fun strings(list: List<String>) = JSONArray(list)
     private fun JSONObject.strings(key: String) = optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()

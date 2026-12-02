@@ -135,7 +135,16 @@ sealed interface ConnectionState {
 }
 
 /** Optional device metadata reported by the Native API. Identifiers such as MAC addresses are deliberately not kept. */
-data class DeviceDetails(val model: String, val manufacturer: String, val esphomeVersion: String, val project: String, val area: String = "")
+/**
+ * What a device's firmware reports about itself. [name] is its ESPHome node name and [friendlyName] its `friendly_name`,
+ * kept so a device renamed in the app can still be found by its original names; [projectName] and [projectVersion] come
+ * from `esphome: project:` and are empty when not set.
+ */
+data class DeviceDetails(
+    val model: String, val manufacturer: String, val esphomeVersion: String,
+    val projectName: String = "", val projectVersion: String = "", val area: String = "",
+    val name: String = "", val friendlyName: String = "",
+)
 
 fun sameEntity(a: Entity, b: Entity): Boolean =
     if (a.webId != null || b.webId != null) a.webId != null && a.webId == b.webId

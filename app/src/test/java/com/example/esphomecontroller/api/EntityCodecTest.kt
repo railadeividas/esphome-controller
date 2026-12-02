@@ -42,8 +42,12 @@ class EntityCodecTest {
     }
 
     @Test fun deviceDetailsRoundTrip() {
-        val d = DeviceDetails("esp32dev", "Espressif", "2026.11.0", "acme.lamp 1.0", "Hallway")
+        val d = DeviceDetails("esp32dev", "Espressif", "2026.11.0", "acme.lamp", "1.0", "Hallway", "hall-lamp", "Hall lamp")
         assertEquals(d, EntityCodec.decodeDetails(EntityCodec.encodeDetails(d)))
         assertNull(EntityCodec.decodeDetails(null))
+        // A cache from before the split keeps its combined project until the device reconnects.
+        val old = EntityCodec.decodeDetails(org.json.JSONObject("""{"model":"esp32dev","project":"acme.lamp 1.0"}"""))!!
+        assertEquals("acme.lamp 1.0", old.projectName)
+        assertEquals("", old.name)
     }
 }
