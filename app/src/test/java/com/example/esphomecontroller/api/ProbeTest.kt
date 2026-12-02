@@ -76,6 +76,9 @@ class ProbeTest {
         val result = probeAgainst(null) { input, output ->
             PlaintextFrames.read(input)
             noiseWrite(output, byteArrayOf(1) + "Bad indicator byte".toByteArray())
+            // Read until the probe hangs up: closing with its second frame still unread would send a TCP reset,
+            // which can reach the probe before the error and make it report a plain connection failure.
+            while (input.read() >= 0) {}
         }
         assertEquals(ProbeFailure.ENCRYPTION_REQUIRED, (result as ProbeResult.Failure).kind)
     }
