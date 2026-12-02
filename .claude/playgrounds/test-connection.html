@@ -381,6 +381,7 @@ function label(k){ return OPTIONS[k].find(o=>o[0]===S[k])[1]; }
 function renderPrompt(){
   const L = [];
   L.push("Rework Test connection in Add device (step 1) and Edit device as follows. The test result is only success or failure; never show device name, model, version or entity counts in it (that is in Device information).");
+  L.push("Keep the connection type row and its AlertDialog (ConnectionTypeRow/ConnectionTypeDialog) exactly as they are on both screens; the playground only cycles the type on tap to simulate it.");
   L.push("");
   L.push("Add device, step 1 (ConnectDeviceScreen) — a gate:");
   L.push("- Remove the Test connection row from the Connection card, and move the unencrypted explanation and the \"I understand, connect without encryption\" checkbox out of the Connection card.");
