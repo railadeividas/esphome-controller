@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -40,10 +41,24 @@ private sealed interface SetupStatus {
     data class Message(val text: String, val isError: Boolean) : SetupStatus
 }
 
+/** One choice in the Area list. */
+@Composable
+private fun AreaOption(selected: Boolean, title: String, summary: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
 /**
  * Adds or edits a device. The connection type is pre-selected from the device's advertisement,
  * the settings are tested before saving, and nothing ever falls back to a weaker mode silently.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeviceSetupScreen(
     device: LocationStore.Device,
@@ -53,6 +68,10 @@ fun DeviceSetupScreen(
     /** (id, name) of every location, for the Location picker. */
     locations: List<Pair<String, String>>,
     defaultLocation: String?,
+    /** Areas of every location, the area the device's ESPHome config reports (null while unknown), and a way to add one. */
+    areas: List<Area>,
+    espArea: String?,
+    onCreateArea: (locationId: String, name: String) -> Area?,
     onDismiss: () -> Unit,
     onSave: (LocationStore.Device) -> Unit,
     onRemove: (() -> Unit)?,
@@ -75,7 +94,8 @@ fun DeviceSetupScreen(
     var password by remember(device.id) { mutableStateOf("") }
     var showAdvanced by remember(device.id) { mutableStateOf(false) }
     var locationId by remember(device.id) { mutableStateOf(defaultLocation?.takeIf { id -> locations.any { it.first == id } }) }
-    var locationsExpanded by remember { mutableStateOf(false) }
+    var areaChoice by remember(device.id) { mutableStateOf(device.areaChoice) }
+    var creatingArea by remember { mutableStateOf(false) }
     var status by remember(device.id) { mutableStateOf<SetupStatus>(SetupStatus.None) }
     val busy = status is SetupStatus.Busy
 
@@ -119,7 +139,7 @@ fun DeviceSetupScreen(
                 val data = JSONObject().put("username", username.trim()).put("password", password.ifBlank { webCredentials!!.getString("password") }).toString().toByteArray(Charsets.UTF_8)
                 try { secrets.save("web:${device.id}", data) } finally { data.fill(0) }
             }
-            onSave(device.copy(name = name.trim(), address = joinAddress(e.host, e.port), mode = mode, followDiscovery = followDiscovery && !manual, locationId = locationId))
+            onSave(device.copy(name = name.trim(), address = joinAddress(e.host, e.port), mode = mode, followDiscovery = followDiscovery && !manual, locationId = locationId, areaChoice = areaChoice))
             key = ""; password = ""
         } catch (_: Exception) { status = SetupStatus.Message("Could not store the credentials securely. Try again.", true) }
     }
@@ -185,15 +205,40 @@ fun DeviceSetupScreen(
 
         OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-        // A device belongs to the app and is shown on at most one location's dashboard.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Location", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Box {
-                OutlinedButton(onClick = { locationsExpanded = true }) { Text((locations.firstOrNull { it.first == locationId }?.second ?: "No location") + " ▾") }
-                DropdownMenu(expanded = locationsExpanded, onDismissRequest = { locationsExpanded = false }) {
-                    locations.forEach { (id, locationName) -> DropdownMenuItem(text = { Text(locationName) }, onClick = { locationId = id; locationsExpanded = false }) }
-                    DropdownMenuItem(text = { Text("No location") }, onClick = { locationId = null; locationsExpanded = false })
+        // A device belongs to the app, in at most one location and one of that location's areas.
+        PageSectionTitle("Location", Modifier.padding(top = GroupGap))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = locationId == null, onClick = { locationId = null; areaChoice = null }, label = { Text("No location") })
+            locations.forEach { (id, locationName) ->
+                FilterChip(selected = locationId == id, onClick = { if (locationId != id) { locationId = id; areaChoice = null } }, label = { Text(locationName) })
+            }
+        }
+        PageSectionTitle("Area", Modifier.padding(top = GroupGap))
+        val location = locationId
+        if (location == null) {
+            Text("Choose a location first; areas belong to a location.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val here = areas.filter { it.locationId == location }.sortedBy { it.name.lowercase() }
+            val reported = when {
+                espArea == null -> "Its ESPHome area is known once it connects"
+                espArea.isBlank() -> "Its ESPHome config sets no area"
+                Areas.matching(areas, location, espArea) == null -> "ESPHome config says “${espArea.trim()}”; created when you save"
+                else -> "ESPHome config says “${espArea.trim()}”"
+            }
+            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    AreaOption(areaChoice == null, "Same as the device", reported) { areaChoice = null }
+                    here.forEach { a -> AreaOption(areaChoice == a.id, a.name) { areaChoice = a.id } }
+                    AreaOption(areaChoice == AREA_NONE, "No area") { areaChoice = AREA_NONE }
+                    TextButton(onClick = { creatingArea = true }, modifier = Modifier.padding(start = 8.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("New area")
+                    }
                 }
+            }
+            if (creatingArea) RenameDialog("New area", "", confirm = "Create", error = { Areas.nameError(areas, location, it) }, onDismiss = { creatingArea = false }) { n ->
+                onCreateArea(location, n)?.let { areaChoice = it.id }; creatingArea = false
             }
         }
 

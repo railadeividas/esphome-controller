@@ -34,10 +34,12 @@ class DashboardStoreTest {
         assertEquals("stairs", unknown.pendingDeviceId); assertTrue(unknown.items.isEmpty())
     }
 
-    @Test fun areaTemplateAddsHeadingsWithNoAreaLast() {
-        val sections = build(DashboardTemplate.ByArea)
-        assertEquals(listOf("Hallway", "Stairs", "Office", "Lamp", "No area", "Hub"), sections.map { it.title })
-        assertEquals(listOf(SectionType.HEADING, SectionType.TILES, SectionType.HEADING, SectionType.TILES, SectionType.HEADING, SectionType.TILES), sections.map { it.type })
+    @Test fun areaTemplateTakesOneLocationWithNoAreaLast() {
+        val home = devices + LocationStore.Device("porch", "Porch", "192.0.2.4:6053", "plain", locationId = "home")
+        val sections = DashboardStore.buildSections(DashboardTemplate.ByArea("home"), home, { entities[it].orEmpty() }, { areas[it] })
+        assertEquals(listOf("Hallway", "Stairs", "No area", "Porch"), sections.map { it.title })
+        assertEquals(listOf(SectionType.HEADING, SectionType.TILES, SectionType.HEADING, SectionType.TILES), sections.map { it.type })
+        assertEquals(listOf("Office", "Lamp"), build(DashboardTemplate.ByArea("office")).map { it.title })
     }
 
     @Test fun typeTemplateGroupsEntitiesAcrossDevicesAndSkipsConfig() {

@@ -52,6 +52,10 @@ fun connectionSummary(session: ControlSession?, setupError: String?, lastSeen: L
 fun placeLine(locationName: String?, area: String?): String? =
     listOfNotNull(locationName?.takeIf { it.isNotBlank() }, area?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
 
+/** A device's "Location · Area", using its app area (see [Areas]). */
+fun devicePlace(store: LocationStore, manager: ConnectionManager, device: LocationStore.Device): String? =
+    placeLine(store.locationName(device.locationId), store.areaOf(device, manager.details(device.id)?.area)?.name)
+
 fun deviceCount(n: Int) = if (n == 1) "1 device" else "$n devices"
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
@@ -142,16 +146,34 @@ fun DeviceListScreen(store: LocationStore, manager: ConnectionManager, foundNew:
             val compact = LocalConfiguration.current.screenHeightDp < 560
             EmptyDevices(foundNew, onAdd, compact, if (compact) Modifier.padding(top = GroupGap) else Modifier.fillParentMaxHeight(0.8f))
         }
-        items(store.devices, key = { it.id }) { d ->
-            val session = manager.sessions[d.id]
-            val setupError = manager.setupErrors[d.id]
-            Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
-                AppListRow(
-                    d.name, listOfNotNull(placeLine(store.locationName(d.locationId), manager.details(d.id)?.area), connectionSummary(session, setupError, manager.lastSeen(d.id))).joinToString(" · "),
-                    leading = { DeviceAvatar(deviceIcon(manager.entities(d.id)), session.isConnected) },
-                    summaryHighlight = "Connected" to LocalAppColors.current.online,
-                    onClick = { onOpen(d.id) }, chevron = true, summaryIsError = setupError != null,
-                )
+        // Settings › Devices › Devices tab: one list, by location, or by location and area (the default).
+        val grouping = store.deviceUi.grouping
+        val groups = if (grouping == DeviceGrouping.NONE) listOf(DeviceGroup(null, "", listOf(DeviceGroup.Subgroup(null, store.devices))))
+            else Areas.group(store.devices, store.locations, { store.areaOf(it, manager.details(it.id)?.area) }, byArea = grouping == DeviceGrouping.AREA)
+        groups.forEachIndexed { gi, group ->
+            if (group.title.isNotEmpty()) item(key = "location:${group.locationId}") {
+                PageSectionTitle(group.title, if (gi > 0) Modifier.padding(top = GroupGap) else Modifier)
+            }
+            group.subgroups.forEachIndexed { si, sub ->
+                sub.title?.let { title -> item(key = "area:${group.locationId}:$si") { PageSubTitle(title, if (si > 0) Modifier.padding(top = GroupGap) else Modifier) } }
+                items(sub.devices, key = { it.id }) { d ->
+                    val session = manager.sessions[d.id]
+                    val setupError = manager.setupErrors[d.id]
+                    // Headings already say where a device is; rows repeat only what they do not.
+                    val place = when (grouping) {
+                        DeviceGrouping.NONE -> devicePlace(store, manager, d)
+                        DeviceGrouping.LOCATION -> store.areaOf(d, manager.details(d.id)?.area)?.name
+                        DeviceGrouping.AREA -> null
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = AppCardShape, colors = appCardColors(), elevation = appCardElevation(), border = appCardBorder()) {
+                        AppListRow(
+                            d.name, listOfNotNull(place, connectionSummary(session, setupError, manager.lastSeen(d.id))).joinToString(" · "),
+                            leading = { DeviceAvatar(deviceIcon(manager.entities(d.id)), session.isConnected) },
+                            summaryHighlight = "Connected" to LocalAppColors.current.online,
+                            onClick = { onOpen(d.id) }, chevron = true, summaryIsError = setupError != null,
+                        )
+                    }
+                }
             }
         }
         if (store.devices.any { manager.hasGivenUp(it.id) }) item {
@@ -172,7 +194,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
     val entities = manager.entities(device.id)
     val details = manager.details(device.id)
     val setupError = manager.setupErrors[device.id]
-    val place = placeLine(store.locationName(device.locationId), details?.area)
+    val place = devicePlace(store, manager, device)
     ScreenHeader(
         device.name, subtitle = listOfNotNull(place, connectionSummary(session, setupError)).joinToString(" · "), subtitleIsError = setupError != null,
         navigation = HeaderNavigation.back("Back to devices", onBack),
@@ -188,7 +210,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(device.name, style = MaterialTheme.typography.titleLarge)
-                        placeLine(store.locationName(device.locationId), details?.area)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        place?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Text(connectionSummary(session, setupError, manager.lastSeen(device.id)), style = MaterialTheme.typography.bodyMedium,
                             color = if (setupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -202,7 +224,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
                     Icon(Icons.Default.ExpandMore, contentDescription = if (infoOpen) "Hide" else "Show", modifier = Modifier.rotate(if (infoOpen) 180f else 0f))
                 }
                 if (infoOpen) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    deviceFacts(device, details).forEach { (label, value) ->
+                    deviceFacts(device, details, store.areaOf(device, details?.area)?.name).forEach { (label, value) ->
                         Row {
                             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
                             Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.weight(0.6f))
@@ -220,12 +242,12 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
 }
 
 /** Static device information: connection settings and what the firmware reports, no live status. */
-private fun deviceFacts(device: LocationStore.Device, details: DeviceDetails?): List<Pair<String, String>> =
+private fun deviceFacts(device: LocationStore.Device, details: DeviceDetails?, area: String?): List<Pair<String, String>> =
     listOf(
         "Address" to device.address,
         "Interface" to if (device.isWeb) "Web server" else "Native API",
         "Security" to securityLabel(device),
-    ) + listOf("Area" to details?.area, "Model" to details?.model, "Manufacturer" to details?.manufacturer, "ESPHome" to details?.esphomeVersion, "Project" to details?.project)
+    ) + listOf("Area" to area, "ESPHome area" to details?.area, "Model" to details?.model, "Manufacturer" to details?.manufacturer, "ESPHome" to details?.esphomeVersion, "Project" to details?.project)
         .mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } }
 
 /** Live device logs for the current connection; kept in memory only, never saved or shared. */

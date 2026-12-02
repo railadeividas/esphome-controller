@@ -24,7 +24,7 @@ The `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) reviews UI
 | `divider` | `surfaceVariant` | Dividers inside cards, chart grid lines |
 | `onSurface`, `onSurfaceVariant` | same | Text and icons; variant for secondary text, captions, chevrons, idle icons, every state value ("Off", "Unknown", "Waiting for state") |
 | `offName` | | Name of a toggle entity that is not on |
-| `primary`, `onPrimary` | same | **The one accent**: sliders, switches on, selected radio/checkbox, text buttons, links (the location row), headings (`PageSectionTitle`), the chart line and the sensor value in the controls sheet |
+| `primary`, `onPrimary` | same | **The one accent**: sliders, switches on, selected radio/checkbox, text buttons, links (the location row), headings (`PageSectionTitle`; second-level `PageSubTitle`, such as an area inside a location on the Devices tab, uses `onSurfaceVariant`), the chart line and the sensor value in the controls sheet |
 | `primaryContainer`, `onPrimaryContainer` | same, plus `secondaryContainer` | Selected navigation pill, device avatar circle, selected chips, tonal containers |
 | `warm`, `glow` | `tertiary`, `tertiaryContainer` | Icon of an entity that is on, and the soft circle behind it on tiles; on segments of the binary timeline |
 | `online` | | "Connected", the online dot, completed-step ticks in progress lists (`ProgressSteps`) and the "connected" tick when adding a device |

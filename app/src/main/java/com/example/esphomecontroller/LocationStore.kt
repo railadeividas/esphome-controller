@@ -12,13 +12,17 @@ import java.util.UUID
 val DEFAULT_LOCATIONS = listOf("Home", "Office", "Car")
 
 /**
- * Devices, locations and preferences. Devices belong to the app and are each assigned to at most one
- * location ([Device.locationId]); locations only organise devices. Dashboards are separate ([DashboardStore]).
+ * Devices, locations, areas and preferences. Devices belong to the app and are each assigned to at most one
+ * location ([Device.locationId]); locations only organise devices and each has its own [Area]s (rules in [Areas]).
+ * Dashboards are separate ([DashboardStore]).
  * Secrets live in [com.example.esphomecontroller.api.SecretStore].
  */
 class LocationStore(private val prefs: SharedPreferences) {
-    /** [mode] null means the connection type has not been chosen yet; [locationId] null means "no location". */
-    data class Device(val id: String, val name: String, val address: String, val mode: String? = null, val followDiscovery: Boolean = !id.startsWith("manual:"), val locationId: String? = null) {
+    /**
+     * [mode] null means the connection type has not been chosen yet; [locationId] null means "no location".
+     * [areaChoice]: null = the area its ESPHome config reports, [AREA_NONE], or the id of an area of its location.
+     */
+    data class Device(val id: String, val name: String, val address: String, val mode: String? = null, val followDiscovery: Boolean = !id.startsWith("manual:"), val locationId: String? = null, val areaChoice: String? = null) {
         val isWeb get() = mode == "web" || mode == "web_auth"
     }
     /** [devices] is derived: the app's devices assigned to this location, in dashboard order. */
@@ -31,6 +35,8 @@ class LocationStore(private val prefs: SharedPreferences) {
     var devices by mutableStateOf<List<Device>>(emptyList()); private set
     val locations: List<Location> get() = rawLocations.map { h -> h.copy(devices = devices.filter { it.locationId == h.id }) }
     var selected by mutableStateOf(""); private set
+    /** Areas of every location, saved in the `areas` preference. */
+    var areas by mutableStateOf<List<Area>>(emptyList()); private set
 
     init {
         load()
@@ -74,6 +80,7 @@ class LocationStore(private val prefs: SharedPreferences) {
         o.getString("id"), o.getString("name"), o.getString("address"), o.optString("mode").takeIf { it in MODES },
         o.optBoolean("followDiscovery", !o.getString("id").startsWith("manual:")),
         if (o.has("locationId") && !o.isNull("locationId")) o.getString("locationId") else null,
+        if (o.has("area") && !o.isNull("area")) o.getString("area") else null,
     )
 
     private fun load() {
@@ -89,6 +96,13 @@ class LocationStore(private val prefs: SharedPreferences) {
         rawLocations = locations
         val arr = try { JSONArray(prefs.getString("devices", "[]")) } catch (_: Exception) { JSONArray() }
         devices = (0 until arr.length()).mapNotNull { runCatching { parseDevice(arr.getJSONObject(it)) }.getOrNull() }
+        val areasJson = try { JSONArray(prefs.getString("areas", "[]")) } catch (_: Exception) { JSONArray() }
+        val ids = locations.map { it.id }.toSet()
+        areas = (0 until areasJson.length()).mapNotNull { i ->
+            val o = areasJson.optJSONObject(i) ?: return@mapNotNull null
+            Area(o.optString("id"), o.optString("locationId"), o.optString("name"), o.optString("source").ifBlank { null })
+                .takeIf { it.id.isNotBlank() && it.name.isNotBlank() && it.locationId in ids }
+        }
     }
 
     private fun save() {
@@ -99,9 +113,12 @@ class LocationStore(private val prefs: SharedPreferences) {
         val devicesJson = JSONArray()
         devices.forEach { d ->
             devicesJson.put(JSONObject().put("id", d.id).put("name", d.name).put("address", d.address).put("mode", d.mode)
-                .put("followDiscovery", d.followDiscovery).put("locationId", d.locationId ?: JSONObject.NULL))
+                .put("followDiscovery", d.followDiscovery).put("locationId", d.locationId ?: JSONObject.NULL).put("area", d.areaChoice ?: JSONObject.NULL))
         }
-        prefs.edit().putString("locations", locationsJson.toString()).putString("devices", devicesJson.toString()).putString("selected", selected).apply()
+        val areasJson = JSONArray()
+        areas.forEach { a -> areasJson.put(JSONObject().put("id", a.id).put("locationId", a.locationId).put("name", a.name).put("source", a.source ?: "")) }
+        prefs.edit().putString("locations", locationsJson.toString()).putString("devices", devicesJson.toString()).putString("areas", areasJson.toString())
+            .putString("selected", selected).apply()
     }
 
     fun select(id: String) { if (rawLocations.any { it.id == id }) { selected = id; save() } }
@@ -111,7 +128,8 @@ class LocationStore(private val prefs: SharedPreferences) {
     fun deleteLocation(id: String) {
         if (rawLocations.size <= 1) return
         rawLocations = rawLocations.filterNot { it.id == id }
-        devices = devices.map { if (it.locationId == id) it.copy(locationId = null) else it }
+        areas = areas.filterNot { it.locationId == id }
+        devices = devices.map { if (it.locationId == id) it.copy(locationId = null, areaChoice = null) else it }
         if (selected == id) selected = rawLocations.first().id
         save()
     }
@@ -119,8 +137,41 @@ class LocationStore(private val prefs: SharedPreferences) {
     fun contains(deviceId: String) = devices.any { it.id == deviceId }
 
     fun putDevice(device: Device) {
-        devices = if (devices.none { it.id == device.id }) devices + device else devices.map { if (it.id == device.id) device else it }
+        // A chosen area belongs to one location; after a move the device follows its ESPHome area there.
+        val choice = device.areaChoice
+        val keep = choice == null || choice == AREA_NONE || areas.any { it.id == choice && it.locationId == device.locationId }
+        val saved = if (keep) device else device.copy(areaChoice = null)
+        devices = if (devices.none { it.id == saved.id }) devices + saved else devices.map { if (it.id == saved.id) saved else it }
         save()
+    }
+    /** Areas of one location, by name. */
+    fun areasOf(locationId: String): List<Area> = areas.filter { it.locationId == locationId }.sortedBy { it.name.lowercase() }
+    /** The area [device] is in, given the area its ESPHome config reports ([espArea], null while unknown). */
+    fun areaOf(device: Device, espArea: String?): Area? = Areas.resolve(device, areas, espArea)
+    /** Creates the automatic areas devices report (see [Areas.sync]). */
+    fun syncAreas(espArea: (String) -> String?) {
+        val updated = Areas.sync(areas, devices, espArea) { UUID.randomUUID().toString() }
+        if (updated !== areas) { areas = updated; save() }
+    }
+    /** A new area made by the user, or null when the name is empty or taken in that location. */
+    fun addArea(locationId: String, name: String): Area? {
+        if (rawLocations.none { it.id == locationId } || Areas.nameError(areas, locationId, name) != null) return null
+        val area = Area(UUID.randomUUID().toString(), locationId, name.trim().replace(Regex("\\s+"), " "))
+        areas = areas + area; save(); return area
+    }
+    /** Renames an area; an automatic one keeps its ESPHome source, so its devices stay in it. */
+    fun renameArea(id: String, name: String): Boolean {
+        val area = areas.firstOrNull { it.id == id } ?: return false
+        if (Areas.nameError(areas, area.locationId, name, exceptId = id) != null) return false
+        areas = areas.map { if (it.id == id) it.copy(name = name.trim().replace(Regex("\\s+"), " ")) else it }; save(); return true
+    }
+    /** Deletes an area that has no devices; refuses (false) while any device is in it. */
+    fun deleteArea(id: String, espArea: (String) -> String?): Boolean {
+        val area = areas.firstOrNull { it.id == id } ?: return false
+        if (Areas.members(area, devices, areas, espArea).isNotEmpty()) return false
+        areas = areas.filterNot { it.id == id }
+        devices = devices.map { if (it.areaChoice == id) it.copy(areaChoice = null) else it }
+        save(); return true
     }
     fun removeDevice(id: String) { devices = devices.filterNot { it.id == id }; save() }
     /**

@@ -52,7 +52,9 @@ fun NewDashboardDialog(store: LocationStore, onDismiss: () -> Unit, onCreate: (S
                 store.locations.forEach { l ->
                     RadioRow(template == DashboardTemplate.Devices(l.id), "Devices in ${l.name}", "${l.devices.size} devices, one section each") { template = DashboardTemplate.Devices(l.id) }
                 }
-                RadioRow(template == DashboardTemplate.ByArea, "Grouped by area", "A heading per ESPHome area with its devices") { template = DashboardTemplate.ByArea }
+                store.locations.forEach { l ->
+                    RadioRow(template == DashboardTemplate.ByArea(l.id), "${l.name} by area", "A heading per area of ${l.name} with its devices") { template = DashboardTemplate.ByArea(l.id) }
+                }
                 RadioRow(template == DashboardTemplate.ByType, "Grouped by type", "Lights, switches, climate… across all devices, plus readings") { template = DashboardTemplate.ByType }
             }
         },

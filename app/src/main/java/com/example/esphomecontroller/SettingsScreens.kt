@@ -1,6 +1,7 @@
 package com.example.esphomecontroller
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +36,7 @@ import com.example.esphomecontroller.api.ChartLine
 import com.example.esphomecontroller.api.ChartSettings
 import com.example.esphomecontroller.api.LogSettings
 import com.example.esphomecontroller.api.LogLevel
+import com.example.esphomecontroller.api.isConnected
 import kotlin.math.roundToInt
 
 /** The pages under Settings; null is the top-level list. */
@@ -51,12 +55,16 @@ private val DevicesColor: Color @Composable get() = LocalAppColors.current.setti
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
 
 @Composable
-fun SettingsScreen(store: LocationStore, dashboards: DashboardStore, manager: ConnectionManager, page: SettingsPage?, onOpen: (SettingsPage?) -> Unit) {
+fun SettingsScreen(
+    store: LocationStore, dashboards: DashboardStore, manager: ConnectionManager, page: SettingsPage?, onOpen: (SettingsPage?) -> Unit,
+    onEditDevice: (LocationStore.Device) -> Unit,
+    openLocation: String?, onOpenLocation: (String?) -> Unit,
+) {
     val back = { onOpen(null) }
     when (page) {
         null -> SettingsHome(store, dashboards, onOpen)
         SettingsPage.DASHBOARDS -> DashboardsSettings(store, dashboards, manager, back)
-        SettingsPage.LOCATIONS -> LocationsSettings(store, back)
+        SettingsPage.LOCATIONS -> LocationsSettings(store, manager, back, onEditDevice, openLocation, onOpenLocation)
         SettingsPage.DEVICES -> DevicesSettingsPage(store, back)
         SettingsPage.CONNECTIONS -> ConnectionsSettingsPage(store, back)
         SettingsPage.APPEARANCE -> AppearanceSettings(store, back)
@@ -130,7 +138,8 @@ private fun DashboardsSettings(store: LocationStore, dashboards: DashboardStore,
         item { SettingsGroup { SettingsRow(Icons.Default.Add, DashboardsColor, "New dashboard", "Start empty or from a template", onClick = { creating = true }) } }
     }
     if (creating) NewDashboardDialog(store, onDismiss = { creating = false }) { name, template ->
-        creating = false; dashboards.create(name, template, store, { manager.entities(it) }, { manager.details(it)?.area })
+        creating = false
+        dashboards.create(name, template, store, { manager.entities(it) }) { id -> store.devices.firstOrNull { it.id == id }?.let { d -> store.areaOf(d, manager.details(id)?.area)?.name } }
     }
     renaming?.let { d -> RenameDialog("Rename dashboard", d.name, onDismiss = { renaming = null }) { dashboards.rename(d.id, it); renaming = null } }
     deleting?.let { d ->
@@ -139,18 +148,27 @@ private fun DashboardsSettings(store: LocationStore, dashboards: DashboardStore,
 }
 
 @Composable
-private fun LocationsSettings(store: LocationStore, onBack: () -> Unit) {
+private fun LocationsSettings(
+    store: LocationStore, manager: ConnectionManager, onBack: () -> Unit, onEditDevice: (LocationStore.Device) -> Unit,
+    openId: String?, onOpenLocation: (String?) -> Unit,
+) {
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LocationStore.Location?>(null) }
     var deleting by remember { mutableStateOf<LocationStore.Location?>(null) }
+    val open = store.locations.firstOrNull { it.id == openId }
+    if (open != null) {
+        BackHandler { onOpenLocation(null) }
+        LocationPage(store, manager, open, onBack = { onOpenLocation(null) }, onEditDevice = onEditDevice, onRename = { renaming = open }, onDelete = { deleting = open })
+    } else {
     ScreenHeader("Locations", subtitle = count(store.locations.size, "location"), navigation = HeaderNavigation.back("Back to settings", onBack))
     SettingsList {
-        item { SettingsNote("Locations organise devices. New devices have no location; set one when you edit a device.") }
+        item { SettingsNote("Locations organise devices, and each has its own areas. New devices have no location; set one when you edit a device.") }
         item {
             SettingsGroup {
                 store.locations.forEachIndexed { i, l ->
                     if (i > 0) SettingsDivider()
-                    SettingsRow(Icons.Default.Place, LocationsColor, l.name, deviceCount(l.devices.size)) {
+                    SettingsRow(Icons.Default.Place, LocationsColor, l.name, "${count(store.areasOf(l.id).size, "area")} · ${deviceCount(l.devices.size)}",
+                        onClick = { onOpenLocation(l.id) }, chevron = true) {
                         RowMenu { close ->
                             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { close(); renaming = l })
                             if (store.locations.size > 1) DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { close(); deleting = l })
@@ -161,10 +179,91 @@ private fun LocationsSettings(store: LocationStore, onBack: () -> Unit) {
         }
         item { SettingsGroup { SettingsRow(Icons.Default.Add, LocationsColor, "New location", null, onClick = { creating = true }) } }
     }
+    }
     if (creating) RenameDialog("New location", "", confirm = "Create", onDismiss = { creating = false }) { store.addLocation(it); creating = false }
     renaming?.let { l -> RenameDialog("Rename location", l.name, onDismiss = { renaming = null }) { store.renameLocation(l.id, it); renaming = null } }
     deleting?.let { l ->
-        ConfirmDialog("Delete location?", "\"${l.name}\" will be deleted. Its ${deviceCount(l.devices.size)} stay in the app without a location.", "Delete", onDismiss = { deleting = null }) { store.deleteLocation(l.id); deleting = null }
+        ConfirmDialog("Delete location?", "\"${l.name}\" and its areas will be deleted. Its ${deviceCount(l.devices.size)} stay in the app without a location.", "Delete", onDismiss = { deleting = null }) {
+            store.deleteLocation(l.id); deleting = null; if (openId == l.id) onOpenLocation(null)
+        }
+    }
+}
+
+/** One location: its areas (expand to see their devices; rename, delete when empty, new) and the devices in no area. */
+@Composable
+private fun LocationPage(
+    store: LocationStore, manager: ConnectionManager, location: LocationStore.Location, onBack: () -> Unit,
+    onEditDevice: (LocationStore.Device) -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
+) {
+    val espArea: (String) -> String? = { manager.details(it)?.area }
+    val areas = store.areasOf(location.id)
+    var expanded by remember(location.id) { mutableStateOf(setOf<String>()) }
+    var creating by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Area?>(null) }
+    var deleting by remember { mutableStateOf<Area?>(null) }
+    ScreenHeader(location.name, subtitle = "${count(areas.size, "area")} · ${deviceCount(location.devices.size)}", navigation = HeaderNavigation.back("Back to locations", onBack)) {
+        RowMenu { close ->
+            DropdownMenuItem(text = { Text("Rename location") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { close(); onRename() })
+            if (store.locations.size > 1) DropdownMenuItem(text = { Text("Delete location") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { close(); onDelete() })
+        }
+    }
+    SettingsList {
+        item { PageSectionTitle("Areas") }
+        item {
+            SettingsGroup {
+                areas.forEachIndexed { i, a ->
+                    if (i > 0) SettingsDivider()
+                    val members = Areas.members(a, store.devices, store.areas, espArea)
+                    val isOpen = a.id in expanded
+                    SettingsRow(Icons.Default.Weekend, LocationsColor, a.name, listOfNotNull(deviceCount(members.size), "from ESPHome".takeIf { a.automatic }).joinToString(" · "),
+                        onClick = { expanded = if (isOpen) expanded - a.id else expanded + a.id }) {
+                        Icon(Icons.Default.ExpandMore, contentDescription = if (isOpen) "Hide devices" else "Show devices", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(if (isOpen) 180f else 0f))
+                        RowMenu { close ->
+                            DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { close(); renaming = a })
+                            DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { close(); deleting = a })
+                        }
+                    }
+                    if (isOpen) Text(
+                        if (members.isEmpty()) "No devices yet. Choose this area in Edit device." else members.joinToString(", ") { it.name },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = ListTextInset, end = 16.dp, bottom = 12.dp),
+                    )
+                }
+                if (areas.isNotEmpty()) SettingsDivider()
+                SettingsRow(Icons.Default.Add, LocationsColor, "New area", null, onClick = { creating = true })
+            }
+        }
+        if (areas.isEmpty()) item { SettingsNote("Areas appear here when a device in ${location.name} reports one in its ESPHome configuration. You can also add your own.") }
+        val noArea = location.devices.filter { store.areaOf(it, espArea(it.id)) == null }
+        if (noArea.isNotEmpty()) {
+            item { PageSectionTitle("No area", Modifier.padding(top = GroupGap)) }
+            item {
+                SettingsGroup {
+                    noArea.forEachIndexed { i, d ->
+                        if (i > 0) SettingsDivider()
+                        AppListRow(d.name, Areas.noAreaReason(d, espArea(d.id)), leading = { DeviceAvatar(deviceIcon(manager.entities(d.id)), manager.sessions[d.id].isConnected) },
+                            onClick = { onEditDevice(d) }, chevron = true)
+                    }
+                }
+            }
+        }
+    }
+    if (creating) RenameDialog("New area", "", confirm = "Create", error = { Areas.nameError(store.areas, location.id, it) }, onDismiss = { creating = false }) {
+        store.addArea(location.id, it); creating = false
+    }
+    renaming?.let { a ->
+        RenameDialog("Rename area", a.name, error = { Areas.nameError(store.areas, location.id, it, exceptId = a.id) }, onDismiss = { renaming = null }) { store.renameArea(a.id, it); renaming = null }
+    }
+    deleting?.let { a ->
+        val members = Areas.members(a, store.devices, store.areas, espArea)
+        if (members.isNotEmpty()) AlertDialog(
+            onDismissRequest = { deleting = null }, title = { Text("Can't delete “${a.name}”") },
+            text = { Text("Move its ${deviceCount(members.size)} to another area first (Edit device › Area).") },
+            confirmButton = { TextButton(onClick = { deleting = null }) { Text("OK") } },
+        ) else ConfirmDialog(
+            "Delete area?", "“${a.name}” has no devices." + if (a.automatic) " It comes back if a device in ${location.name} reports it in its ESPHome configuration." else "",
+            "Delete", onDismiss = { deleting = null },
+        ) { store.deleteArea(a.id, espArea); deleting = null }
     }
 }
 
@@ -307,7 +406,13 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
     fun set(value: DeviceSettings) = store.changeDeviceUi(value)
     var choosing by remember { mutableStateOf<String?>(null) }
     SettingsList {
-        item { PageSectionTitle("Device page") }
+        item { PageSectionTitle("Devices tab") }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.AutoMirrored.Filled.ViewList, DevicesColor, "Group devices", d.grouping.label, onClick = { choosing = "grouping" }, chevron = true)
+            }
+        }
+        item { PageSectionTitle("Device page", Modifier.padding(top = GroupGap)) }
         item {
             SettingsGroup {
                 DeviceToggle(Icons.Default.Settings, "Configuration entities", "Settings the firmware marks as configuration", d.showConfig) { set(d.copy(showConfig = it)) }
@@ -352,6 +457,7 @@ private fun DevicesSettingsPage(store: LocationStore, onBack: () -> Unit) {
     when (choosing) {
         "button" -> ChoiceDialog("Ask before pressing", ButtonConfirm.entries.map { it to it.label }, d.buttonConfirm, { choosing = null }) { set(d.copy(buttonConfirm = it)) }
         "lock" -> ChoiceDialog("Ask before lock actions", LockConfirm.entries.map { it to it.label }, d.lockConfirm, { choosing = null }) { set(d.copy(lockConfirm = it)) }
+        "grouping" -> ChoiceDialog("Group devices", DeviceGrouping.entries.map { it to it.label }, d.grouping, { choosing = null }) { set(d.copy(grouping = it)) }
         "after" -> ChoiceDialog("After adding a device", AfterAdding.entries.map { it to it.label }, d.afterAdding, { choosing = null }) { set(d.copy(afterAdding = it)) }
         "errors" -> ChoiceDialog("Failed command message", ErrorDuration.entries.map { it to it.label }, d.errorDuration, { choosing = null }) { set(d.copy(errorDuration = it)) }
     }
@@ -620,13 +726,15 @@ private fun SettingsNote(text: String) =
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun RenameDialog(title: String, initial: String, confirm: String = "Save", onDismiss: () -> Unit, onSave: (String) -> Unit) {
+fun RenameDialog(title: String, initial: String, confirm: String = "Save", error: (String) -> String? = { null }, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
+    // An empty field only disables the button; other problems (a name already taken) are said under the field.
+    val problem = name.takeIf { it.isNotBlank() }?.let(error)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(confirm) } },
+        text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, isError = problem != null, supportingText = problem?.let { { Text(it) } }) },
+        confirmButton = { TextButton(enabled = name.isNotBlank() && problem == null, onClick = { onSave(name) }) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

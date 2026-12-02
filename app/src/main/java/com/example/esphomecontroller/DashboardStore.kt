@@ -126,8 +126,8 @@ sealed interface DashboardTemplate {
     data object Empty : DashboardTemplate
     /** One device section per device in a location (or all devices when [locationId] is null). */
     data class Devices(val locationId: String?) : DashboardTemplate
-    /** A heading per area with that area's device sections. */
-    data object ByArea : DashboardTemplate
+    /** The devices of one location: a heading per area of it (app areas, see [Areas]) with their device sections, "No area" last. */
+    data class ByArea(val locationId: String) : DashboardTemplate
     /** Tile and list sections grouped by entity type across all devices. */
     data object ByType : DashboardTemplate
 }
@@ -253,7 +253,8 @@ class DashboardStore(private val prefs: SharedPreferences) {
                 DashboardTemplate.Empty -> emptyList()
                 is DashboardTemplate.Devices -> devices.filter { template.locationId == null || it.locationId == template.locationId }
                     .map { deviceSection(it, entities) }
-                DashboardTemplate.ByArea -> devices.groupBy { area(it.id)?.takeIf { a -> a.isNotBlank() } ?: "No area" }.toSortedMap(compareBy<String> { it == "No area" }.thenBy { it })
+                is DashboardTemplate.ByArea -> devices.filter { it.locationId == template.locationId }
+                    .groupBy { area(it.id)?.takeIf { a -> a.isNotBlank() } ?: "No area" }.toSortedMap(compareBy<String> { it == "No area" }.thenBy { it.lowercase() })
                     .flatMap { (areaName, inArea) -> listOf(Section(type = SectionType.HEADING, title = areaName)) + inArea.map { deviceSection(it, entities) } }
                 DashboardTemplate.ByType -> {
                     val all = devices.flatMap { d -> entities(d.id).filter { it.category == EntityCategory.NONE }.map { d.id to it } }

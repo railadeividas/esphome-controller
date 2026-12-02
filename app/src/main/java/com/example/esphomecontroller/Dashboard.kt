@@ -350,7 +350,7 @@ private fun EntitySheet(
             val setupError = manager.setupErrors[device.id]
             AppListRow(
                 device.name,
-                listOfNotNull(placeLine(store.locationName(device.locationId), manager.details(device.id)?.area), connectionSummary(session, setupError, manager.lastSeen(device.id))).joinToString(" · "),
+                listOfNotNull(devicePlace(store, manager, device), connectionSummary(session, setupError, manager.lastSeen(device.id))).joinToString(" · "),
                 leading = { DeviceAvatar(deviceIcon(manager.entities(device.id)), session.isConnected, ring = LocalAppColors.current.sheet) },
                 summaryHighlight = "Connected" to LocalAppColors.current.online,
                 onClick = { onOpenDevice(device.id) }, chevron = true, summaryIsError = setupError != null,

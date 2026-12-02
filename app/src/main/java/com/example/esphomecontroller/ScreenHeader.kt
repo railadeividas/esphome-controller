@@ -94,6 +94,11 @@ fun ScreenHeader(
 fun PageSectionTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = modifier.semantics { heading() })
 
+/** A heading one level below [PageSectionTitle] (an area inside a location): smaller, in the secondary text colour. */
+@Composable
+fun PageSubTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.semantics { heading() })
+
 /**
  * Lays content out without [trim] at its top and bottom, so a control's invisible touch padding does not count as
  * spacing: with it, the first visible element of every page starts the same 12 dp below the header divider. Touch

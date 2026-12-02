@@ -69,6 +69,9 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     var removeId by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = page == Page.DEVICES && selectedDevice != null && adding == null) { selectedDevice = null }
     var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
+    // The location open under Settings › Locations; kept here so it is still open after Edit device closes.
+    var settingsLocation by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(settingsPage) { if (settingsPage != SettingsPage.LOCATIONS) settingsLocation = null }
     BackHandler(enabled = page == Page.SETTINGS && settingsPage != null && editing == null) { settingsPage = null }
 
     // Sessions run only while the activity is visible.
@@ -82,6 +85,9 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
     LaunchedEffect(store.deviceUi.showHidden) { manager.showHidden = store.deviceUi.showHidden }
     LaunchedEffect(store.logs.maxLines) { manager.maxLogLines = store.logs.maxLines }
     LaunchedEffect(store.devices, active) { manager.sync(store.devices, active) }
+    // Areas devices report in their ESPHome config (live or saved); new ones become automatic areas of their location.
+    val reportedAreas = store.devices.associate { it.id to manager.details(it.id)?.area }
+    LaunchedEffect(reportedAreas, store.devices) { store.syncAreas { reportedAreas[it] } }
     // An unreachable device may have a new address; a short scan lets it follow.
     LaunchedEffect(manager.discoveryRequests) { if (manager.discoveryRequests > 0) scan.background() }
 
@@ -192,7 +198,8 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         AddStep.Provision -> ProvisionScreen(discovered, scan, onBack = { adding = AddStep.List },
                             onFound = { pick(AddCandidate.from(it)) })
                     }
-                    else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId, onDismiss = { editing = null }, onSave = { updated ->
+                    else if (setup != null) DeviceSetupScreen(setup, discovered[setup.id], isNew, manager.secrets, store.locations.map { it.id to it.name }, defaultLocation = setup.locationId,
+                        areas = store.areas, espArea = manager.details(setup.id)?.area, onCreateArea = store::addArea, onDismiss = { editing = null }, onSave = { updated ->
                         // A different interface yields different entity identities; drop the old cached ones.
                         if (setup.mode != updated.mode && !(setup.mode == null && updated.mode == "encrypted")) manager.forget(setup.id)
                         store.putDevice(updated); editing = null
@@ -206,7 +213,8 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                             if (device == null) DeviceListScreen(store, manager, foundNew = discovered.values.count { !store.contains(it.serviceName) }, onOpen = { selectedDevice = it }, onAdd = { adding = AddStep.List })
                             else DeviceDetailScreen(store, manager, device, onBack = { selectedDevice = null }, onEdit = { edit(device, false) })
                         }
-                        Page.SETTINGS -> SettingsScreen(store, dashboards, manager, settingsPage, onOpen = { settingsPage = it })
+                        Page.SETTINGS -> SettingsScreen(store, dashboards, manager, settingsPage, onOpen = { settingsPage = it }, onEditDevice = { edit(it, false) },
+                            openLocation = settingsLocation, onOpenLocation = { settingsLocation = it })
                     }
                 }
               }

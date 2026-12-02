@@ -24,6 +24,13 @@ enum class ErrorDuration(val label: String) {
     SHORT("About 4 seconds"),
 }
 
+/** How the Devices tab lists devices. */
+enum class DeviceGrouping(val label: String) {
+    AREA("By location, then area"),
+    LOCATION("By location"),
+    NONE("One list"),
+}
+
 /** Where the app goes after a device is added. */
 enum class AfterAdding(val label: String) {
     STAY("Stay on Add device"),
@@ -47,6 +54,7 @@ data class DeviceSettings(
     /** The "Add to dashboard" switch when adding a device starts on. */
     val addToDashboard: Boolean = true,
     val afterAdding: AfterAdding = AfterAdding.STAY,
+    val grouping: DeviceGrouping = DeviceGrouping.AREA,
 ) {
     /** Whether pressing a button of [category] asks first. */
     fun confirmPress(category: com.example.esphomecontroller.api.EntityCategory) = when (buttonConfirm) {
@@ -67,6 +75,7 @@ data class DeviceSettings(
             .put("config", s.showConfig).put("diagnostic", s.showDiagnostic).put("hidden", s.showHidden)
             .put("button", s.buttonConfirm.name).put("lock", s.lockConfirm.name).put("errors", s.errorDuration.name)
             .put("showAdded", s.showAddedInSearch).put("addToDashboard", s.addToDashboard).put("afterAdding", s.afterAdding.name)
+            .put("grouping", s.grouping.name)
             .toString()
 
         fun decode(text: String?): DeviceSettings {
@@ -82,6 +91,7 @@ data class DeviceSettings(
                 showAddedInSearch = o.optBoolean("showAdded", d.showAddedInSearch),
                 addToDashboard = o.optBoolean("addToDashboard", d.addToDashboard),
                 afterAdding = AfterAdding.entries.firstOrNull { it.name == o.optString("afterAdding") } ?: d.afterAdding,
+                grouping = DeviceGrouping.entries.firstOrNull { it.name == o.optString("grouping") } ?: d.grouping,
             )
         }
     }

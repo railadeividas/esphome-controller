@@ -478,7 +478,7 @@ private fun FinishStep(
     val result = done.result
     val area = result?.info?.area.orEmpty()
     var name by remember(candidate) { mutableStateOf(result?.info?.displayName?.ifBlank { null } ?: candidate.name) }
-    var locationId by remember(candidate) { mutableStateOf(store.locations.firstOrNull { area.isNotBlank() && it.name.equals(area, ignoreCase = true) }?.id) }
+    var locationId by remember(candidate) { mutableStateOf<String?>(null) }
     var toDashboard by remember(candidate) { mutableStateOf(store.deviceUi.addToDashboard) }
     var newLocation by remember { mutableStateOf<String?>(null) }
     val palette = LocalAppColors.current
@@ -512,8 +512,12 @@ private fun FinishStep(
         store.locations.forEach { l -> FilterChip(selected = locationId == l.id, onClick = { locationId = l.id }, label = { Text(l.name) }) }
         AssistChip(onClick = { newLocation = "" }, label = { Text("New location") }, leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp)) })
     }
-    if (area.isNotBlank() && store.locations.none { it.name.equals(area, ignoreCase = true) })
-        Text("Its configuration says area “$area”.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // The area is resolved inside the chosen location (see Areas); it is created there if the location has none.
+    if (area.isNotBlank()) Text(
+        locationId?.let { id -> "Goes into area “${Areas.matching(store.areas, id, area)?.name ?: area.trim()}” of ${store.locationName(id)}." }
+            ?: "Its configuration says area “${area.trim()}”. Pick a location to put it in that area there.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     Row(Modifier.fillMaxWidth().padding(top = GroupGap).clickable { toDashboard = !toDashboard }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
