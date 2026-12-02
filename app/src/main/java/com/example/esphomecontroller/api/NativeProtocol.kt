@@ -330,5 +330,9 @@ private fun climateCommand(entity: Entity, p: Platform.Climate, command: Command
  * Requests logs up to [level]. The default (VERY_VERBOSE) forwards everything the device's own logger
  * level emits, matching the web UI; sensor and text-sensor state messages are logged at VERBOSE.
  */
-fun subscribeLogsFrame(level: Int = Api.LogLevel.LOG_LEVEL_VERY_VERBOSE_VALUE): ApiFrame =
-    ApiFrame(MessageType.SUBSCRIBE_LOGS_REQUEST, Api.SubscribeLogsRequest.newBuilder().setLevelValue(level).build().toByteArray())
+/**
+ * Subscribes to device logs at [level]. [dumpConfig] asks the device to print its configuration dump (every
+ * component's `[C]` lines) once, like ESPHome's dashboard and `esphome logs` do when they open the logs.
+ */
+fun subscribeLogsFrame(level: Int = Api.LogLevel.LOG_LEVEL_VERY_VERBOSE_VALUE, dumpConfig: Boolean = false): ApiFrame =
+    ApiFrame(MessageType.SUBSCRIBE_LOGS_REQUEST, Api.SubscribeLogsRequest.newBuilder().setLevelValue(level).setDumpConfig(dumpConfig).build().toByteArray())

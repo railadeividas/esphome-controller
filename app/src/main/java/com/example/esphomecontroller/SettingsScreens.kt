@@ -24,13 +24,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.esphomecontroller.api.ChartColor
 import com.example.esphomecontroller.api.ChartLine
 import com.example.esphomecontroller.api.ChartSettings
+import com.example.esphomecontroller.api.LogSettings
+import com.example.esphomecontroller.api.LogLevel
 import kotlin.math.roundToInt
 
 /** The pages under Settings; null is the top-level list. */
-enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, CHART, ABOUT }
+enum class SettingsPage { DASHBOARDS, LOCATIONS, APPEARANCE, CHART, LOGS, ABOUT }
 
 // Category icon colours from the palette (tonal circles, see CircleIcon), like Android's system settings.
 private val DashboardsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[0]
@@ -38,6 +42,7 @@ private val LocationsColor: Color @Composable get() = LocalAppColors.current.set
 private val AppearanceColor: Color @Composable get() = LocalAppColors.current.settingsIcons[2]
 private val ChartColorAccent: Color @Composable get() = LocalAppColors.current.settingsIcons[3]
 private val AboutColor: Color @Composable get() = LocalAppColors.current.settingsIcons[4]
+private val LogsColor: Color @Composable get() = LocalAppColors.current.settingsIcons[1]
 
 private const val SourceRepoUrl = "https://github.com/railadeividas/esphome-controller"
 
@@ -50,6 +55,7 @@ fun SettingsScreen(store: LocationStore, dashboards: DashboardStore, manager: Co
         SettingsPage.LOCATIONS -> LocationsSettings(store, back)
         SettingsPage.APPEARANCE -> AppearanceSettings(store, back)
         SettingsPage.CHART -> ChartSettingsPage(store, back)
+        SettingsPage.LOGS -> LogsSettingsPage(store, back)
         SettingsPage.ABOUT -> AboutSettings(back)
     }
 }
@@ -72,6 +78,11 @@ private fun SettingsHome(store: LocationStore, dashboards: DashboardStore, onOpe
                 SettingsDivider()
                 val c = store.chart
                 SettingsRow(Icons.AutoMirrored.Filled.ShowChart, ChartColorAccent, "Chart", "${c.line.label} line · ${ChartSettings.windowLabel(c.windowSeconds)} · ${c.heightDp} dp", onClick = { onOpen(SettingsPage.CHART) }, chevron = true)
+                SettingsDivider()
+                val l = store.logs
+                SettingsRow(Icons.AutoMirrored.Filled.Article, LogsColor, "Logs", listOfNotNull(
+                    "${l.level.label} level", "${levelChips.count { (_, g) -> g.all { it in l.shownLevels } }} of ${levelChips.size} levels shown", "dump config".takeIf { l.dumpConfigOnOpen },
+                ).joinToString(" · "), onClick = { onOpen(SettingsPage.LOGS) }, chevron = true)
             }
         }
         item {
@@ -266,6 +277,58 @@ private fun ChartSettingsPage(store: LocationStore, onBack: () -> Unit) {
         "line" -> ChoiceDialog("Line", ChartLine.entries.map { it to it.label }, c.line, { choosing = null }) { set(c.copy(line = it)) }
         "color" -> ChoiceDialog("Colour", ChartColor.entries.map { it to it.label }, c.color, { choosing = null }) { set(c.copy(color = it)) }
         "window" -> ChoiceDialog("Default window", ChartSettings.WINDOWS.map { it.first to ChartSettings.windowLabel(it.first) }, c.windowSeconds, { choosing = null }) { set(c.copy(windowSeconds = it)) }
+    }
+}
+
+@Composable
+private fun LogsSettingsPage(store: LocationStore, onBack: () -> Unit) {
+    ScreenHeader("Logs", navigation = HeaderNavigation.back("Back to settings", onBack))
+    val l = store.logs
+    fun set(value: LogSettings) = store.changeLogs(value)
+    var choosing by remember { mutableStateOf(false) }
+    SettingsList {
+        item { SettingsNote("Defaults for a device's Logs page (Devices › device › Logs). Changes on that page last until it closes.") }
+        item { PageSectionTitle("Device", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                SettingsRow(Icons.Default.Tune, LogsColor, "Device log level", "${l.level.label} · the device also limits lines to its own logger level", onClick = { choosing = true }, chevron = true)
+                SettingsDivider()
+                SettingsRow(Icons.Default.Description, LogsColor, "Dump config when opened", "Ask the device to print its configuration, like ESPHome's log viewer", onClick = { set(l.copy(dumpConfigOnOpen = !l.dumpConfigOnOpen)) }) {
+                    Switch(checked = l.dumpConfigOnOpen, onCheckedChange = { set(l.copy(dumpConfigOnOpen = it)) })
+                }
+            }
+        }
+        item { PageSectionTitle("Shown when opened", Modifier.padding(top = GroupGap)) }
+        item {
+            SettingsGroup {
+                levelChips.forEachIndexed { i, (label, group) ->
+                    if (i > 0) SettingsDivider()
+                    val on = group.all { it in l.shownLevels }
+                    val colour = EspHomeLogColors.of(group.first(), LocalAppColors.current)
+                    LogLevelRow(label, colour, on) { set(l.copy(shownLevels = if (on) l.shownLevels - group else l.shownLevels + group)) }
+                }
+                SettingsDivider()
+                LogLevelRow("State updates", EspHomeLogColors.state(LocalAppColors.current), l.showStates) { set(l.copy(showStates = !l.showStates)) }
+            }
+        }
+        if (l != LogSettings()) item {
+            TextButton(onClick = { set(LogSettings()) }) { Text("Reset to defaults") }
+        }
+    }
+    if (choosing) ChoiceDialog("Device log level", LogLevel.entries.map { it to if (it == LogLevel.VERY_VERBOSE) "Very verbose (everything)" else it.label }, l.level, { choosing = false }) { set(l.copy(level = it)) }
+}
+
+/** A log level filter default: its name in the level's log colour, like the filter chips, and a switch. */
+@Composable
+private fun LogLevelRow(label: String, colour: Color, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 4.dp, height = 20.dp).background(colour, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = colour)
+        Switch(checked = checked, onCheckedChange = { onToggle() })
     }
 }
 

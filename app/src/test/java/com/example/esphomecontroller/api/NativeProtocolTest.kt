@@ -196,6 +196,8 @@ class NativeProtocolTest {
         val lines = (1..MAX_LOG_LINES + 5).fold(emptyList<String>()) { acc, i -> appendLog(acc, "line $i") }
         assertEquals(MAX_LOG_LINES, lines.size); assertEquals("line ${MAX_LOG_LINES + 5}", lines.last())
         subscribeLogsFrame(LogLevel.DEBUG.protoValue).let { assertEquals(Api.LogLevel.LOG_LEVEL_DEBUG, Api.SubscribeLogsRequest.parseFrom(it.payload).level) }
+        assertEquals(false, Api.SubscribeLogsRequest.parseFrom(subscribeLogsFrame().payload).dumpConfig)
+        assertEquals(true, Api.SubscribeLogsRequest.parseFrom(subscribeLogsFrame(dumpConfig = true).payload).dumpConfig)
         stateLogLine(Entity(1, 0, "Sleep timer remaining", Platform.TextSensor, state = EntityState.Text("Disabled")), time = 0, seq = 1).let {
             assertTrue(it.isState); assertEquals("Sleep timer remaining", it.tag); assertEquals("Disabled", it.message)
             assertEquals("00:00:00.000 [state] Sleep timer remaining: Disabled", it.export(java.time.ZoneOffset.UTC))

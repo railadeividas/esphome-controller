@@ -139,7 +139,8 @@ fun Modifier.pageBottomFade(): Modifier {
         drawContent()
         val end = size.height - inset.toPx()
         val start = end - PageFade.toPx()
-        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = start, endY = end), topLeft = Offset(0f, start), size = Size(size.width, size.height - start), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, // raw colour: alpha mask for the fade, not a visible colour
+            startY = start, endY = end), topLeft = Offset(0f, start), size = Size(size.width, size.height - start), blendMode = BlendMode.DstIn)
     }
 }
 

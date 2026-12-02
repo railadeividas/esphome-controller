@@ -59,3 +59,35 @@ private val ipv6 = Regex("""\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b|\b(?:[0
 /** Replaces MAC, IPv4 and IPv6 addresses before logs are shared. */
 fun redactAddresses(text: String): String =
     text.replace(mac, "<mac>").replace(ipv6, "<ipv6>").replace(ipv4, "<ip>")
+
+/**
+ * Defaults for a device's Logs page (Settings › Logs): the level requested from the device, which levels and whether
+ * state updates are shown when the page opens, and whether opening it asks the device for its configuration dump.
+ * Saved as JSON in the `logs` preference; unknown or missing values fall back to the defaults.
+ */
+data class LogSettings(
+    val level: LogLevel = LogLevel.VERY_VERBOSE,
+    val shownLevels: Set<LogLevel> = LogLevel.entries.toSet(),
+    val showStates: Boolean = true,
+    val dumpConfigOnOpen: Boolean = true,
+) {
+    companion object {
+        fun encode(s: LogSettings): String = org.json.JSONObject()
+            .put("level", s.level.name)
+            .put("shown", org.json.JSONArray(s.shownLevels.map { it.name }))
+            .put("states", s.showStates).put("dump", s.dumpConfigOnOpen)
+            .toString()
+
+        fun decode(text: String?): LogSettings {
+            val d = LogSettings()
+            val o = try { org.json.JSONObject(text ?: return d) } catch (_: Exception) { return d }
+            val shown = o.optJSONArray("shown")?.let { a -> (0 until a.length()).mapNotNull { i -> LogLevel.entries.firstOrNull { it.name == a.optString(i) } }.toSet() }
+            return LogSettings(
+                level = LogLevel.entries.firstOrNull { it.name == o.optString("level") } ?: d.level,
+                shownLevels = shown ?: d.shownLevels,
+                showStates = o.optBoolean("states", d.showStates),
+                dumpConfigOnOpen = o.optBoolean("dump", d.dumpConfigOnOpen),
+            )
+        }
+    }
+}

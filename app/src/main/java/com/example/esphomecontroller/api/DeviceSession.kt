@@ -31,9 +31,11 @@ interface ControlSession : AutoCloseable {
      * server's event stream always carries what the device logs). Calling it again with another level changes the level. Logs may contain
      * network details; never persist them.
      */
-    fun subscribeLogs(level: LogLevel = LogLevel.VERY_VERBOSE)
+    fun subscribeLogs(level: LogLevel = LogLevel.VERY_VERBOSE, dumpConfig: Boolean = true)
     /** Empties [logs]; receiving continues. */
     fun clearLogs()
+    /** Asks the device to print its configuration dump again (Native API only; false when not supported or not subscribed). */
+    fun dumpConfig(): Boolean = false
 }
 
 /** A failed command. [serial] is unique across sessions so each failure is reported once. */
@@ -152,15 +154,27 @@ class DeviceSession(private val host: String, private val port: Int, private val
 
     override fun retryFailed() = failed.retry(entities, connection is ConnectionState.Connected, ::send)
 
-    override fun subscribeLogs(level: LogLevel) {
+    override fun subscribeLogs(level: LogLevel, dumpConfig: Boolean) {
         if (logLevel == level) return
+        // With [dumpConfig], the first subscription of a session also asks for the configuration dump, like ESPHome's
+        // own log viewers; changing the level later does not repeat it.
+        val dumpConfig = dumpConfig && logLevel == null
         logLevel = level
         try {
-            worker.execute { try { subscribeLogsFrame(level.protoValue).let { send(it.type, it.payload) } } catch (e: Exception) { logLevel = null; publish { lastError = CommandError("Could not subscribe to logs: ${e.message}") } } }
+            worker.execute { try { subscribeLogsFrame(level.protoValue, dumpConfig).let { send(it.type, it.payload) } } catch (e: Exception) { logLevel = null; publish { lastError = CommandError("Could not subscribe to logs: ${e.message}") } } }
         } catch (_: java.util.concurrent.RejectedExecutionException) { logLevel = null }
     }
 
     override fun clearLogs() { logs = emptyList() }
+
+    override fun dumpConfig(): Boolean {
+        val level = logLevel ?: return false
+        return try {
+            // Re-sending the subscription with dump_config keeps the level and makes the device print its configuration.
+            worker.execute { try { subscribeLogsFrame(level.protoValue, dumpConfig = true).let { send(it.type, it.payload) } } catch (e: Exception) { publish { lastError = CommandError("Could not request the configuration dump: ${e.message}") } } }
+            true
+        } catch (_: java.util.concurrent.RejectedExecutionException) { false }
+    }
 
     override fun close() {
         closed = true; key?.fill(0)

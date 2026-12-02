@@ -7,6 +7,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 
 /*
  * Colour styles (Settings › Appearance › Colour style). Tokens come from the colour playground
@@ -218,3 +227,88 @@ private fun tokens(
 
 /** The current [AppPalette], provided by AppScreen. */
 val LocalAppColors = staticCompositionLocalOf { AppStyle.DEFAULT.palette(dark = true, pureBlack = false) }
+
+/*
+ * Component styles. Screens use these instead of configuring Material components' colours inline
+ * (docs/DESIGN_RULES.md); WindowInsetsRulesTest-style checks in ColourRulesTest keep raw colours and inline
+ * component colours inside this file.
+ */
+
+/** The card look used across the app: the palette's card colour, 16 dp corners, flat with a 1 dp border. */
+val AppCardShape = RoundedCornerShape(16.dp)
+@Composable fun appCardColors(container: Color = LocalAppColors.current.card) = CardDefaults.cardColors(containerColor = container)
+@Composable fun appCardElevation() = CardDefaults.cardElevation(defaultElevation = 0.dp)
+@Composable fun appCardBorder() = BorderStroke(1.dp, LocalAppColors.current.cardLine)
+
+/** Bottom navigation bar items: selected pill in the primary container, unselected in the navigation colours. */
+@Composable fun appNavBarItemColors() = LocalAppColors.current.let { c ->
+    NavigationBarItemDefaults.colors(
+        selectedIconColor = c.onPrimaryContainer, selectedTextColor = c.onSurface, indicatorColor = c.primaryContainer,
+        unselectedIconColor = c.navIcon, unselectedTextColor = c.navLabel,
+    )
+}
+
+/** Navigation rail items (landscape), styled like the bottom bar. */
+@Composable fun appNavRailItemColors() = LocalAppColors.current.let { c ->
+    NavigationRailItemDefaults.colors(
+        selectedIconColor = c.onPrimaryContainer, selectedTextColor = c.onSurface, indicatorColor = c.primaryContainer,
+        unselectedIconColor = c.navIcon, unselectedTextColor = c.navLabel,
+    )
+}
+
+/**
+ * Fixed colours for controls that show physical light rather than the app's style: the colour plane, kelvin strip
+ * and brightness bar of light controls, and the section title colour picker. They read the same in every style.
+ */
+object PhysicalColors {
+    /** Thumb fill and ring, the colour plane's white overlay, and text and icons on the brightness bar. */
+    val White = Color.White
+    /** Dark end of the brightness bar (light off). */
+    val Dim = Color(0xFF1B1B1F)
+    /** Label pill on top of a colour surface, and the ring of slider thumbs on colour tracks. */
+    val Shade = Color.Black.copy(alpha = 0.45f)
+    val ThumbRing = Color(0xFF333333)
+
+    /** Black or white, whichever reads better on [background] (e.g. a check mark on a colour swatch). */
+    fun contentOn(background: Color) = if (background.luminance() > 0.45f) Color.Black else Color.White
+}
+
+/**
+ * Log level colours as ESPHome shows them (firmware ANSI colours and its web server UI): error red (bold), warning
+ * yellow, info green, config magenta, verbose grey. Debug lines use the normal text colour (white in dark, black in
+ * light; user decision), and the app's state update lines keep ESPHome's debug cyan ([state]). Fixed across colour
+ * styles, like ESPHome; the light theme uses darker shades of the same hues so they stay readable on white.
+ */
+object EspHomeLogColors {
+    private val dark = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF32CD32, 0xFFFF00FF, 0xFF00AAAA, 0xFF888888)
+    private val light = listOf(0xFFCC0000, 0xFF9A7D00, 0xFF1A8F1A, 0xFFA000A0, 0xFF008B8B, 0xFF6E6E6E)
+
+    /** Colour of [level] (null: a line without an ESPHome prefix, shown in the normal text colour). */
+    fun of(level: com.example.esphomecontroller.api.LogLevel?, palette: AppPalette): Color {
+        val i = when (level) {
+            null -> return palette.onSurface
+            com.example.esphomecontroller.api.LogLevel.ERROR -> 0
+            com.example.esphomecontroller.api.LogLevel.WARN -> 1
+            com.example.esphomecontroller.api.LogLevel.INFO -> 2
+            com.example.esphomecontroller.api.LogLevel.CONFIG -> 3
+            com.example.esphomecontroller.api.LogLevel.DEBUG -> return palette.onSurface
+            com.example.esphomecontroller.api.LogLevel.VERBOSE, com.example.esphomecontroller.api.LogLevel.VERY_VERBOSE -> 5
+        }
+        return Color((if (palette.dark) dark else light)[i])
+    }
+
+    /** State update lines (made by the app from state messages): ESPHome's debug cyan. */
+    fun state(palette: AppPalette) = Color((if (palette.dark) dark else light)[4])
+}
+
+/** Log filter chips: shown levels in their log colour on a soft tint of it, hidden ones dimmed grey. */
+@Composable fun logChipColors(levelColour: Color) = LocalAppColors.current.let { c ->
+    FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent, labelColor = c.onSurfaceVariant.copy(alpha = 0.6f), iconColor = c.onSurfaceVariant.copy(alpha = 0.6f),
+        selectedContainerColor = lerp(c.card, levelColour, if (c.dark) 0.16f else 0.12f), selectedLabelColor = levelColour, selectedLeadingIconColor = levelColour,
+    )
+}
+
+@Composable fun logChipBorder(shown: Boolean, levelColour: Color) = LocalAppColors.current.let { c ->
+    BorderStroke(1.dp, if (shown) levelColour.copy(alpha = 0.5f) else c.cardLine)
+}

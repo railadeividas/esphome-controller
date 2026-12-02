@@ -33,7 +33,7 @@ class WebSession(host: String, port: Int, username: String?, password: String?) 
     override var logs by mutableStateOf<List<LogLine>>(emptyList()); private set
     /** The event stream always carries logs; they are only kept once requested. */
     @Volatile private var logsWanted = false
-    override fun subscribeLogs(level: LogLevel) { logsWanted = true }
+    override fun subscribeLogs(level: LogLevel, dumpConfig: Boolean) { logsWanted = true }
     override fun clearLogs() { logs = emptyList() }
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()

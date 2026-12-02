@@ -135,10 +135,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                   destinations.forEach { (target, label, icon) ->
                       NavigationRailItem(
                           selected = page == target, onClick = { open(target) },
-                          colors = NavigationRailItemDefaults.colors(
-                              selectedIconColor = palette.onPrimaryContainer, selectedTextColor = palette.onSurface, indicatorColor = palette.primaryContainer,
-                              unselectedIconColor = palette.navIcon, unselectedTextColor = palette.navLabel,
-                          ),
+                          colors = appNavRailItemColors(),
                           icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
                           label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) } } else null,
                           modifier = Modifier.width(RailWidth),
@@ -175,10 +172,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         destinations.forEach { (target, label, icon) ->
                             NavigationBarItem(
                                 selected = page == target, onClick = { open(target) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = palette.onPrimaryContainer, selectedTextColor = palette.onSurface, indicatorColor = palette.primaryContainer,
-                                    unselectedIconColor = palette.navIcon, unselectedTextColor = palette.navLabel,
-                                ),
+                                colors = appNavBarItemColors(),
                                 icon = { Icon(icon, contentDescription = if (store.navLabels) null else label) },
                                 label = if (store.navLabels) { { Text(label, style = MaterialTheme.typography.labelSmall) } } else null,
                             )

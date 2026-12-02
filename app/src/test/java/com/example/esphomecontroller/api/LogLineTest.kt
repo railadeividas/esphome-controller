@@ -47,4 +47,13 @@ class LogLineTest {
         repeat(MAX_LOG_LINES + 3) { lines = appendLog(lines, it) }
         assertEquals(MAX_LOG_LINES, lines.size); assertEquals(3, lines.first()); assertEquals(MAX_LOG_LINES + 2, lines.last())
     }
+
+    @Test fun logSettingsRoundTripAndFallBack() {
+        val s = LogSettings(level = LogLevel.DEBUG, shownLevels = setOf(LogLevel.ERROR, LogLevel.WARN), showStates = false, dumpConfigOnOpen = false)
+        assertEquals(s, LogSettings.decode(LogSettings.encode(s)))
+        assertEquals(LogSettings(), LogSettings.decode(null))
+        assertEquals(LogSettings(), LogSettings.decode("not json"))
+        assertEquals(LogSettings(level = LogLevel.INFO), LogSettings.decode("""{"level":"INFO","shown":"x"}"""))
+        assertEquals(setOf(LogLevel.CONFIG), LogSettings.decode("""{"shown":["CONFIG","BOGUS"]}""").shownLevels)
+    }
 }

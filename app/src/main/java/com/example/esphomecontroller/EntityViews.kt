@@ -137,12 +137,6 @@ private fun Modifier.onGlow(on: Boolean, diameter: Dp): Modifier {
     return drawBehind { drawCircle(glow, diameter.toPx() / 2) }
 }
 
-/** The card look used across the app: the palette's card colour, 16 dp corners, flat with a 1 dp border. */
-val AppCardShape = RoundedCornerShape(16.dp)
-@Composable fun appCardColors(container: Color = LocalAppColors.current.card) = CardDefaults.cardColors(containerColor = container)
-@Composable fun appCardElevation() = CardDefaults.cardElevation(defaultElevation = 0.dp)
-@Composable fun appCardBorder() = BorderStroke(1.dp, LocalAppColors.current.cardLine)
-
 private val Platform.isToggle get() = this is Platform.Light || this == Platform.Switch || this is Platform.Fan
 /** Platforms whose current value is shown as text next to the icon or name. */
 private val Platform.showsValue get() = isReadOnly || this is Platform.Cover || this is Platform.Valve || this is Platform.Lock || this is Platform.Climate
@@ -616,7 +610,7 @@ private fun LightControls(entity: Entity, p: Platform.Light, send: Sender) {
             onDone = { send(Command.SetColorTemperature(mireds)) })
     } else if (hasColour) {
         val hues = Brush.horizontalGradient((0..6).map { i -> rgbForHue(i * 60f).let { Color(it.red, it.green, it.blue) } })
-        PickerSurface(shape, hues, Brush.verticalGradient(listOf(Color.White, Color.Transparent)), hue / COLOUR_PLANE_MAX_HUE, sat, current, thumb, send.ready,
+        PickerSurface(shape, hues, Brush.verticalGradient(listOf(PhysicalColors.White, Color.Transparent)), hue / COLOUR_PLANE_MAX_HUE, sat, current, thumb, send.ready,
             label = colourName(hue, sat),
             onChange = { x, y -> hue = x * COLOUR_PLANE_MAX_HUE; sat = y },
             onDone = { send(Command.SetRgb(rgbForHueSaturation(hue, sat))) })
@@ -668,8 +662,8 @@ private fun PickerSurface(
 ) {
     DragBox(Modifier.fillMaxWidth().height(110.dp), enabled, thumb / 2, onChange, onDone) {
         Box(Modifier.fillMaxSize().clip(shape).background(brush).then(if (overlay != null) Modifier.background(overlay) else Modifier))
-        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.45f), modifier = Modifier.padding(8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        Surface(shape = CircleShape, color = PhysicalColors.Shade, modifier = Modifier.padding(8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = PhysicalColors.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
         }
         PickerThumb(Modifier.offset(x = (maxWidth - thumb) * fx, y = (maxHeight - thumb) * fy), thumb, Color(colour.red, colour.green, colour.blue))
     }
@@ -677,7 +671,7 @@ private fun PickerSurface(
 
 @Composable
 private fun PickerThumb(modifier: Modifier, size: Dp, colour: Color) {
-    Box(modifier.size(size).shadow(2.dp, CircleShape).background(colour, CircleShape).border(3.dp, Color.White, CircleShape))
+    Box(modifier.size(size).shadow(2.dp, CircleShape).background(colour, CircleShape).border(3.dp, PhysicalColors.White, CircleShape))
 }
 
 /** Full-width rounded bar from dark to the current colour with the sun icon and percentage inside. */
@@ -688,12 +682,12 @@ private fun GradientBrightness(entity: Entity, brightness: Float, colour: Color,
     DragBox(Modifier.fillMaxWidth().height(44.dp), send.ready, thumb / 2, { x, _ -> value = x.coerceAtLeast(0.01f) }, { send(Command.SetBrightness(value)) }) {
         Box(
             Modifier.fillMaxSize().clip(ButtonDefaults.shape)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF1B1B1F), colour))),
+                .background(Brush.horizontalGradient(listOf(PhysicalColors.Dim, colour))),
         )
         Row(Modifier.align(Alignment.CenterStart).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.WbSunny, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.WbSunny, null, tint = PhysicalColors.White, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("${Math.round(value * 100)}%", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            Text("${Math.round(value * 100)}%", color = PhysicalColors.White, style = MaterialTheme.typography.labelLarge)
         }
         PickerThumb(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - thumb) * value), thumb, colour)
     }

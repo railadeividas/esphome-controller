@@ -170,7 +170,7 @@ fun DeviceDetailScreen(store: LocationStore, manager: ConnectionManager, device:
     val session = manager.sessions[device.id]
     var showLogs by remember(device.id) { mutableStateOf(false) }
     var infoOpen by rememberSaveable(device.id) { mutableStateOf(false) }
-    if (showLogs) { DeviceLogs(device, session, onBack = { showLogs = false }); return }
+    if (showLogs) { DeviceLogs(device, session, store.logs, onBack = { showLogs = false }); return }
     val live = session?.entities.orEmpty()
     val entities = manager.entities(device.id)
     val details = manager.details(device.id)

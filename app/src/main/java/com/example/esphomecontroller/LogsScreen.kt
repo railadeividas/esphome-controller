@@ -40,8 +40,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Level filter chips; Verbose covers both verbose levels. */
-private val levelChips = listOf(
+/** Level filter chips; Verbose covers both verbose levels. Also used by Settings › Logs. */
+val levelChips = listOf(
     "Errors" to setOf(LogLevel.ERROR), "Warnings" to setOf(LogLevel.WARN), "Info" to setOf(LogLevel.INFO),
     "Config" to setOf(LogLevel.CONFIG), "Debug" to setOf(LogLevel.DEBUG), "Verbose" to setOf(LogLevel.VERBOSE, LogLevel.VERY_VERBOSE),
 )
@@ -55,16 +55,16 @@ private enum class Export { COPY, SHARE }
  * bottom; pause, copy, share (optionally without addresses) and clear; and, for the Native API, the level requested from the device.
  */
 @Composable
-fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: () -> Unit) {
+fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, defaults: LogSettings, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var deviceLevel by rememberSaveable { mutableStateOf(LogLevel.VERY_VERBOSE) }
+    var deviceLevel by rememberSaveable { mutableStateOf(defaults.level) }
     // Subscribing is per connection; a reconnect makes a new session, so subscribe again.
-    LaunchedEffect(session, session.isConnected, deviceLevel) { if (session.isConnected) session?.subscribeLogs(deviceLevel) }
+    LaunchedEffect(session, session.isConnected, deviceLevel) { if (session.isConnected) session?.subscribeLogs(deviceLevel, defaults.dumpConfigOnOpen) }
 
-    var levels by remember { mutableStateOf(LogLevel.entries.toSet()) }
-    var showStates by rememberSaveable { mutableStateOf(true) }
+    var levels by remember { mutableStateOf(defaults.shownLevels) }
+    var showStates by rememberSaveable { mutableStateOf(defaults.showStates) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -114,6 +114,9 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: (
                 DropdownMenuItem(text = { Text("Clear") }, leadingIcon = { Icon(Icons.Default.DeleteSweep, null) }, onClick = {
                     menuOpen = false; session?.clearLogs(); if (frozen != null) frozen = emptyList(); seenSeq = 0L; follow = true
                 })
+                if (!device.isWeb) DropdownMenuItem(text = { Text("Dump config") }, leadingIcon = { Icon(Icons.Default.Description, null) }, enabled = session.isConnected, onClick = {
+                    menuOpen = false; session?.dumpConfig(); follow = true
+                })
                 if (!device.isWeb) DropdownMenuItem(text = { Text("Device log level") }, leadingIcon = { Icon(Icons.Default.Tune, null) }, onClick = { menuOpen = false; levelDialog = true })
             }
         }
@@ -133,9 +136,16 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: (
         }
         levelChips.forEach { (label, group) ->
             val on = group.all { it in levels }
-            FilterChip(selected = on, onClick = { levels = if (on) levels - group else levels + group }, label = { Text(label) })
+            // Each chip in its level's log colour while shown, dimmed grey while hidden, so it doubles as a legend.
+            val c = EspHomeLogColors.of(group.first(), LocalAppColors.current)
+            FilterChip(selected = on, onClick = { levels = if (on) levels - group else levels + group }, label = { Text(label) },
+                leadingIcon = if (on) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null,
+                colors = logChipColors(c), border = logChipBorder(on, c))
         }
-        FilterChip(selected = showStates, onClick = { showStates = !showStates }, label = { Text("State updates") })
+        val stateColour = EspHomeLogColors.state(LocalAppColors.current)
+        FilterChip(selected = showStates, onClick = { showStates = !showStates }, label = { Text("State updates") },
+            leadingIcon = { Icon(Icons.Default.Sensors, null, Modifier.size(16.dp)) },
+            colors = logChipColors(stateColour), border = logChipBorder(showStates, stateColour))
     }
 
     if (!session.isConnected) Surface(Modifier.fillMaxWidth(), shape = AppCardShape, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -235,25 +245,13 @@ fun DeviceLogs(device: LocationStore.Device, session: ControlSession?, onBack: (
 @Composable
 private fun LogRow(line: LogLine, onTap: () -> Unit, onLongPress: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
-    val amber = if (dark) Color(0xFFFFC857) else Color(0xFF9A6200)
-    val bar = when {
-        line.isState -> colors.primary
-        else -> when (line.level) {
-            LogLevel.ERROR -> colors.error
-            LogLevel.WARN -> amber
-            LogLevel.INFO -> Color(0xFF36A76B)
-            LogLevel.CONFIG -> colors.secondary
-            else -> Color.Transparent
-        }
-    }
-    val text = when (line.level) {
-        LogLevel.ERROR -> colors.error
-        LogLevel.WARN -> amber
-        LogLevel.DEBUG -> colors.onSurfaceVariant
-        LogLevel.VERBOSE, LogLevel.VERY_VERBOSE -> colors.onSurfaceVariant.copy(alpha = 0.75f)
-        else -> colors.onSurface
-    }
+    // The whole line in its level's colour, like ESPHome's own log views (EspHomeLogColors); state updates are lines
+    // of their level too (usually debug). Errors are bold, like in ESPHome's web UI.
+    // State updates are made by the app from state messages and carry no level; they keep ESPHome's debug cyan.
+    val palette = LocalAppColors.current
+    val levelColor = if (line.isState && line.level == null) EspHomeLogColors.state(palette) else EspHomeLogColors.of(line.level, palette)
+    val bar = if (line.level == null && !line.isState) Color.Transparent else levelColor
+    val weight = if (line.level == LogLevel.ERROR) FontWeight.Bold else null
     val time = remember(line.time) { rowTime.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(line.time)) }
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = "Copy line").padding(horizontal = 12.dp, vertical = 3.dp).height(IntrinsicSize.Min),
@@ -261,15 +259,15 @@ private fun LogRow(line: LogLine, onTap: () -> Unit, onLongPress: () -> Unit) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(bar, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(8.dp))
         if (line.isState) {
-            Icon(Icons.Default.Sensors, contentDescription = "State update", tint = colors.primary, modifier = Modifier.size(14.dp).padding(top = 2.dp))
+            Icon(Icons.Default.Sensors, contentDescription = "State update", tint = levelColor, modifier = Modifier.size(14.dp).padding(top = 2.dp))
             Spacer(Modifier.width(4.dp))
         }
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append(time) }
                 append("  ")
-                line.tag?.let { withStyle(SpanStyle(color = if (line.isState) colors.primary else colors.tertiary, fontWeight = FontWeight.SemiBold)) { append(it) }; append("  ") }
-                withStyle(SpanStyle(color = text)) { append(line.message) }
+                line.tag?.let { withStyle(SpanStyle(color = levelColor, fontWeight = FontWeight.SemiBold)) { append(it) }; append("  ") }
+                withStyle(SpanStyle(color = levelColor, fontWeight = weight)) { append(line.message) }
             },
             style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
         )

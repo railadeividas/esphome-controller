@@ -192,7 +192,7 @@ private fun Swatch(color: Color, selected: Boolean, label: String, modifier: Mod
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
         })
         if (selected) Icon(Icons.Default.Check, contentDescription = "$label selected", modifier = Modifier.size(16.dp),
-            tint = if (color.isSpecified && color.luminance() > 0.45f) Color.Black else if (color.isSpecified) Color.White else ring)
+            tint = if (color.isSpecified) PhysicalColors.contentOn(color) else ring)
     }
 }
 
@@ -204,7 +204,7 @@ private fun GradientSlider(label: String, value: Float, range: ClosedFloatingPoi
         Text(label, Modifier.width(18.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Slider(
             value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.weight(1f),
-            thumb = { Box(Modifier.size(20.dp).border(2.dp, Color(0xFF333333), CircleShape).padding(2.dp).background(Color.White, CircleShape)) },
+            thumb = { Box(Modifier.size(20.dp).border(2.dp, PhysicalColors.ThumbRing, CircleShape).padding(2.dp).background(PhysicalColors.White, CircleShape)) },
             track = { Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(brush)) },
         )
         Text("${(value * scale).roundToInt()}$unit", Modifier.width(42.dp), style = MaterialTheme.typography.labelMedium,
