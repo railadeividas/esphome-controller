@@ -195,6 +195,7 @@ const I = {
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
 };
 const MODES = { plain:[I.lock,"Unencrypted","Native API without encryption"], encrypted:[I.lockc,"Encrypted","Native API with the device's encryption key"], web:[I.web,"Web server","HTTP, no login"] };
+const LONG_REASON = { key:"The encryption key is wrong", down:"The device did not answer" };
 const REASON = { key:"wrong key", down:"no answer" };
 
 function sec(t){ return `<div class="sec">${t}</div>`; }
@@ -313,8 +314,9 @@ function editPhone(){
   if (S.editPlace==="actionrow") {
     const tr = E.test==="running" ? `<span class="trail run"><div class="spin"></div></span>`
       : E.test==="ok" ? `<span class="trail ok">${I.check}Works</span>`
-      : E.test==="fail" ? `<span class="trail fail">${I.x}${S.failDetail==="reason"?"Failed · "+REASON[S.outcome]:"Failed"}</span>` : "";
-    body += `<div class="card act"><div class="lrow" id="e-test"><div class="ic" style="background:var(--pcon);color:var(--onPcon)">${I.test}</div><div class="tx"><b>Test connection</b></div>${tr}</div></div>`;
+      : E.test==="fail" ? `<span class="trail fail">${I.x}Failed</span>` : "";
+    const why = E.test==="fail" ? `<span style="color:var(--onv)">${LONG_REASON[S.outcome]}</span>` : "";
+    body += `<div class="card act"><div class="lrow" id="e-test"><div class="ic" style="background:var(--pcon);color:var(--onPcon)">${I.test}</div><div class="tx"><b>Test connection</b>${why}</div>${tr}</div></div>`;
   }
   body += `<div class="card remove"><div class="lrow"><div class="ic">${I.trash}</div><div class="tx"><b>Remove device</b></div></div></div>`;
   const badge = hdrTest && E.test==="ok" ? "" : "";
@@ -395,7 +397,7 @@ function renderPrompt(){
   L.push("Edit device:");
   L.push("- Remove the Test connection row (and its device-details result) from the Connection card.");
   L.push({
-    actionrow:"- Put Test connection in its own card after the Address card, directly above the Remove device card and built the same way: one AppListRow with a round tonal icon (primary container) and the title \"Test connection\" in the primary colour, no subtitle and no chevron, exactly like Remove device is in the error colour. Tapping the row tests the unsaved settings. The result sits at the end of the row instead of under it: a small spinner while testing, then green ✓ \"Works\" or red ✕ \"Failed\" (overrides the result display below for Edit device).",
+    actionrow:"- Put Test connection in its own card after the Address card, directly above the Remove device card and built the same way: one AppListRow with a round tonal icon (primary container) and the title \"Test connection\" in the primary colour, no subtitle and no chevron, exactly like Remove device is in the error colour. Tapping the row tests the unsaved settings. The result sits at the end of the row instead of under it: a small spinner while testing, then green ✓ \"Works\" or red ✕ \"Failed\" (overrides the result display below for Edit device). When it fails, the row gets a second line (secondary text colour) with the reason in a short sentence, e.g. \"The encryption key is wrong\", \"The device did not answer\", \"The device requires encryption\" (reuse failureReason / the SetupException messages; never an address). The second line goes away when the settings change or a test passes.",
     cardaction:"- Put a text button \"Test connection\" (primary colour, like a card action) at the bottom-right of the Connection card, below the type row and key fields. The result shows on the same line at the left: spinner \"Testing…\", green ✓ \"Connection works\" or red ✕ \"Failed\" (then the button reads \"Test again\"). It tests the unsaved settings.",
     cardbtn:"- Put a full-width tonal \"Test connection\" button at the bottom of the Connection card (below the type row and key fields). It tests the unsaved settings.",
     header:"- Put a Test connection icon button in the header, left of Save. It tests the unsaved settings; the icon shows a spinner while testing and the result is a snackbar.",
