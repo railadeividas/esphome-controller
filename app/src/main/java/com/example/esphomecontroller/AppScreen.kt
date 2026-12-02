@@ -207,7 +207,7 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
                         store.putDevice(updated); editing = null
                         manager.sync(store.devices, active); manager.reconnect(updated.id)
                         if (isNew) page = Page.DASHBOARD
-                    }, onRemove = if (isNew) null else { { editing = null; removeId = setup.id } })
+                    }, onRemove = if (isNew) null else { { removeId = setup.id } })
                     else when (page) {
                         Page.DASHBOARD -> DashboardScreen(store, dashboards, manager, onManageDashboards = { settingsPage = SettingsPage.DASHBOARDS; page = Page.SETTINGS }, onOpenDevice = { selectedDevice = it; page = Page.DEVICES })
                         Page.DEVICES -> {
@@ -244,6 +244,8 @@ fun AppScreen(store: LocationStore, dashboards: DashboardStore, discovered: Map<
             AlertDialog(
                 onDismissRequest = { removeId = null }, title = { Text("Remove device?") }, text = { Text("The device and its saved keys will be removed from the app.") },
                 confirmButton = { TextButton(onClick = {
+                    // Edit device stays open under the question, so Cancel returns to it; it closes only on Remove.
+                    if (editing?.id == id) editing = null
                     store.removeDevice(id); dashboards.forgetDevice(id); if (selectedDevice == id) selectedDevice = null
                     manager.forget(id)
                     manager.secrets.remove(id); manager.secrets.remove("web:$id")
