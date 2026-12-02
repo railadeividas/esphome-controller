@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Location Areas</title>
+<style>
+  :root { --bg0:#0f0f13; --panel:#17171d; --line:#2a2a33; --text:#e6e3ee; --muted:#9a96a8; --accent:#ffb547; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg0); color:var(--text); font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .app { display:grid; grid-template-columns:340px 1fr; min-height:100vh; }
+  .controls { background:var(--panel); border-right:1px solid var(--line); padding:16px; overflow:auto; max-height:100vh; position:sticky; top:0; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }
+  .group { border-top:1px solid var(--line); padding:12px 0; }
+  .group h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
+  .lbl { font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  .seg { display:flex; flex-wrap:wrap; gap:5px; }
+  .seg button, .presets button, .tool { background:#22222b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 8px; font:inherit; font-size:12px; cursor:pointer; }
+  .seg button.on { background:#3d2c10; border-color:var(--accent); color:#fff; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button:hover, .tool:hover { border-color:var(--accent); }
+  .tg { display:flex; align-items:flex-start; gap:8px; margin:7px 0; cursor:pointer; font-size:12.5px; }
+  .tg input { margin-top:2px; accent-color:var(--accent); }
+  .tg small { display:block; color:var(--muted); font-size:11.5px; }
+  .sim { width:100%; border-collapse:collapse; font-size:12px; }
+  .sim td { padding:3px 2px; vertical-align:middle; }
+  .sim td:first-child { color:#d8d4e6; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sim select, .sim input { width:100%; background:#101016; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 5px; font:12px system-ui; }
+  .sim .subr td:first-child { padding-left:12px; color:var(--muted); }
+  .main { display:flex; flex-direction:column; min-width:0; }
+  .stage { display:flex; gap:32px; justify-content:center; align-items:flex-start; padding:24px 24px 8px; flex-wrap:wrap; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .flow { display:flex; flex-wrap:wrap; gap:5px; max-width:380px; justify-content:center; }
+  .flow button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .flow button.on { color:#fff; border-color:var(--accent); background:#3d2c10; }
+  .side { display:flex; flex-direction:column; gap:14px; width:360px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .box h3 { margin:0 0 8px; font-size:13px; }
+  .box ul { margin:0; padding-left:18px; color:#d8d4e6; font-size:12.5px; }
+  .box li { margin:3px 0; }
+  .log li.new { color:var(--accent); }
+  textarea { width:100%; min-height:70px; background:#101016; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:12.5px/1.4 system-ui; resize:vertical; }
+  .prompt { border-top:1px solid var(--line); background:var(--panel); padding:14px 24px; }
+  .prompt pre { white-space:pre-wrap; font:12.5px/1.5 ui-monospace,Menlo,monospace; margin:0 0 10px; color:#d8d4e6; max-height:320px; overflow:auto; }
+  .copy { background:var(--accent); color:#2b1a00; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  .hint { font-size:12px; color:var(--muted); }
+  @media (max-width:900px){ .app{grid-template-columns:1fr;} .controls{position:static;max-height:none;} .side{width:100%;} }
+
+  /* ---------- phone (app tokens: Graphite & Amber) ---------- */
+  .ph { --bg:#0f1012; --top:#0f1012; --topLine:#1f2125; --card:#191a1d; --cardLine:#25272b; --on:#eeece8; --onv:#a4a19b; --pri:#ffb547; --onPri:#2b1a00;
+        --pcon:#3d2c10; --onPcon:#ffdca6; --div:#25272b; --navBg:#151619; --sheet:#1c1d21; --ok:#5fd3a0; --err:#ffb4ab; --field:#5f5e5a; --scrim:rgba(0,0,0,.62); --chip:#24262a; }
+  .ph.light { --bg:#f6f5f2; --top:#f6f5f2; --topLine:#e6e3dc; --card:#ffffff; --cardLine:#ebe8e1; --on:#1c1b19; --onv:#62605b; --pri:#a85f00; --onPri:#ffffff;
+        --pcon:#ffe1b3; --onPcon:#3a2400; --div:#eeebe5; --navBg:#ffffff; --sheet:#ffffff; --ok:#1f8a5b; --err:#ba1a1a; --field:#a9a59c; --scrim:rgba(28,27,25,.38); --chip:#f0eee9; }
+  .ph { width:360px; height:760px; background:var(--bg); color:var(--on); border-radius:28px; overflow:hidden; position:relative; display:flex; flex-direction:column;
+        font-family:Roboto,"Segoe UI",system-ui,sans-serif; box-shadow:0 0 0 7px #2b2b33, 0 20px 60px rgba(0,0,0,.6); }
+  .ph svg { width:24px; height:24px; fill:currentColor; flex:none; }
+  .ph .sb { height:26px; background:var(--top); display:flex; align-items:center; justify-content:space-between; padding:0 18px; font-size:12px; flex:none; }
+  .ph .hd { height:64px; background:var(--top); border-bottom:1px solid var(--topLine); display:flex; align-items:center; gap:4px; padding:0 6px 0 16px; flex:none; }
+  .ph .hd.nav { padding-left:4px; }
+  .ph .hd .t { flex:1; min-width:0; }
+  .ph .hd .t b { display:block; font-size:20px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .hd .t small { display:block; font-size:12px; color:var(--onv); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .ib { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--on); cursor:pointer; flex:none; }
+  .ph .ib:hover { background:var(--chip); }
+  .ph .ib.sm { width:36px; height:36px; color:var(--onv); } .ph .ib.sm svg { width:20px; height:20px; }
+  .ph .tb { color:var(--pri); font-weight:500; font-size:14px; padding:10px 12px; border-radius:20px; cursor:pointer; white-space:nowrap; }
+  .ph .body { flex:1; overflow:auto; padding:12px 16px 28px; display:flex; flex-direction:column; gap:12px; position:relative; scrollbar-width:thin; }
+  .ph .navbar { height:64px; background:var(--navBg); border-top:1px solid var(--topLine); display:flex; flex:none; }
+  .ph .navbar div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; color:var(--onv); cursor:pointer; }
+  .ph .navbar div span.pill { width:56px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; color:var(--on); }
+  .ph .navbar div.on span.pill { background:var(--pcon); color:var(--onPcon); }
+  .ph .navbar div.on { color:var(--on); font-weight:600; }
+  .ph .sec { color:var(--pri); font-size:14px; font-weight:500; display:flex; align-items:center; gap:8px; }
+  .ph .sec .n { color:var(--onv); font-weight:400; }
+  .ph .sec.gap { margin-top:8px; }
+  .ph .sub2 { color:var(--onv); font-size:12.5px; font-weight:500; display:flex; align-items:center; gap:6px; margin:-2px 0 -4px 2px; }
+  .ph .sub2 svg { width:16px; height:16px; }
+  .ph .card { background:var(--card); border:1px solid var(--cardLine); border-radius:16px; overflow:visible; }
+  .ph .row { display:flex; align-items:center; gap:14px; min-height:64px; padding:10px 6px 10px 14px; cursor:pointer; position:relative; }
+  .ph .row:hover { background:color-mix(in srgb, var(--on) 5%, transparent); }
+  .ph .card > .row:first-child { border-radius:16px 16px 0 0; } .ph .card > .row:last-child { border-radius:0 0 16px 16px; } .ph .card > .row:only-child { border-radius:16px; }
+  .ph .row + .row, .ph .row + .inner, .ph .inner + .row { border-top:1px solid var(--div); }
+  .ph .row .tx { flex:1; min-width:0; }
+  .ph .row .tx b { display:block; font-size:16px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .row .tx small { display:block; font-size:12.5px; color:var(--onv); line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ph .row .chev { color:var(--onv); margin-right:8px; }
+  .ph .row.add { color:var(--pri); min-height:52px; }
+  .ph .row.add .tx b { font-size:15px; font-weight:500; }
+  .ph .inner { padding:4px 14px 10px 66px; display:flex; flex-wrap:wrap; gap:6px; }
+  .ph .inner .tag { font-size:12px; }
+  .ph .av { width:38px; height:38px; border-radius:50%; background:var(--pcon); color:var(--onPcon); display:flex; align-items:center; justify-content:center; flex:none; position:relative; }
+  .ph .av svg { width:22px; height:22px; }
+  .ph .av.muted { background:var(--chip); color:var(--onv); }
+  .ph .av .badge { position:absolute; right:-1px; bottom:-1px; width:11px; height:11px; border-radius:50%; background:var(--ok); border:2px solid var(--card); }
+  .ph .av .badge.off { background:#7b7872; }
+  .ph p { margin:0; font-size:14px; line-height:1.45; }
+  .ph .muted { color:var(--onv); }
+  .ph .small { font-size:12.5px; }
+  .ph .link { color:var(--pri); font-weight:500; cursor:pointer; }
+  .ph .field { border:1px solid var(--field); border-radius:6px; padding:0 8px 0 14px; height:56px; display:flex; align-items:center; gap:6px; position:relative; }
+  .ph .field.focus { border-color:var(--pri); border-width:2px; }
+  .ph .field label { position:absolute; top:-9px; left:10px; background:var(--fbg,var(--bg)); padding:0 4px; font-size:12px; color:var(--onv); }
+  .ph .field.focus label { color:var(--pri); }
+  .ph .field input { flex:1; min-width:0; background:transparent; border:0; outline:0; color:var(--on); font:16px Roboto,system-ui; }
+  .ph .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .ph .chip { border:1px solid var(--field); border-radius:8px; height:32px; padding:0 12px; display:flex; align-items:center; gap:6px; font-size:13.5px; cursor:pointer; color:var(--on); }
+  .ph .chip.on { background:var(--pcon); color:var(--onPcon); border-color:transparent; }
+  .ph .chip svg { width:16px; height:16px; }
+  .ph .tag { font-size:11px; background:var(--chip); color:var(--onv); border-radius:6px; padding:1px 6px; white-space:nowrap; }
+  .ph .note { display:flex; gap:10px; padding:12px; border-radius:12px; background:var(--chip); font-size:13px; line-height:1.4; }
+  .ph .note svg { width:20px; height:20px; color:var(--onv); }
+  .ph .radio { width:20px; height:20px; border-radius:50%; border:2px solid var(--onv); flex:none; position:relative; }
+  .ph .radio.on { border-color:var(--pri); } .ph .radio.on::after { content:""; position:absolute; inset:3px; border-radius:50%; background:var(--pri); }
+  .ph .rrow { display:flex; align-items:center; gap:14px; min-height:52px; padding:6px 14px; cursor:pointer; }
+  .ph .rrow + .rrow { border-top:1px solid var(--div); }
+  .ph .rrow .tx { flex:1; min-width:0; } .ph .rrow .tx b { display:block; font-weight:400; font-size:15px; } .ph .rrow .tx small { display:block; color:var(--onv); font-size:12.5px; }
+  .ph .grid { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; padding:12px 14px; font-size:13.5px; }
+  .ph .grid span:nth-child(odd) { color:var(--onv); }
+  .ph .scrim { position:absolute; inset:0; background:var(--scrim); z-index:5; display:flex; align-items:center; justify-content:center; }
+  .ph .dlg { background:var(--sheet); border-radius:28px; padding:22px 22px 12px; width:300px; display:flex; flex-direction:column; gap:14px; --fbg:var(--sheet); animation:fi .2s; }
+  .ph .dlg h4 { margin:0; font-size:22px; font-weight:400; }
+  .ph .dlg .acts { display:flex; justify-content:flex-end; gap:4px; }
+  .ph .menu { position:absolute; right:10px; top:46px; background:var(--sheet); border-radius:6px; box-shadow:0 4px 18px rgba(0,0,0,.45); z-index:4; min-width:150px; padding:6px 0; animation:fi .15s; }
+  .ph .menu div { padding:12px 16px; font-size:14.5px; cursor:pointer; }
+  .ph .menu div:hover { background:var(--chip); }
+  .ph .menu div.dis { color:var(--onv); opacity:.6; cursor:default; }
+  .ph .snack { position:absolute; left:12px; right:12px; bottom:76px; background:var(--on); color:var(--bg); border-radius:8px; padding:12px 14px; font-size:14px; z-index:7; animation:fi .3s; }
+  @keyframes fi { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none;} }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="controls">
+    <h1>Areas in locations</h1>
+    <div class="sub">Each location gets its own areas. Devices land in the area their ESPHome config names; you can create, rename and delete areas. Change the simulated devices below to watch it happen.</div>
+
+    <div class="group"><h2>Presets</h2><div class="presets" id="presets"></div></div>
+
+    <div class="group">
+      <h2>Creating areas from ESPHome</h2>
+      <label class="tg"><input type="checkbox" data-k="autoCreate"><span>Create areas automatically<small>When a device in a location reports an area that location doesn't have yet. Off: devices join an area only if one with that name already exists.</small></span></label>
+      <label class="tg"><input type="checkbox" data-k="keepLink"><span>Renaming keeps the link<small>A renamed area keeps collecting devices that report its old ESPHome name (e.g. “Living Room” renamed to “Lounge”). Off: the next device reporting “Living Room” creates it again.</small></span></label>
+      <label class="tg"><input type="checkbox" data-k="removeEmpty"><span>Remove empty automatic areas<small>Areas the app created disappear once no device is in them. Areas you created are always kept.</small></span></label>
+    </div>
+
+    <div class="group">
+      <h2>Deleting an area that devices report</h2>
+      <div class="seg" data-k="onDelete">
+        <button data-v="remember">Don't create it again</button>
+        <button data-v="recreate">Created again</button>
+        <button data-v="block">Only when empty</button>
+      </div>
+      <div class="hint" id="delHint" style="margin-top:6px"></div>
+    </div>
+
+    <div class="group">
+      <h2>Choosing a device's area</h2>
+      <div class="seg" data-k="override">
+        <button data-v="allowed">ESPHome, or pick another</button>
+        <button data-v="esphome">Always from ESPHome</button>
+      </div>
+      <div class="lbl">ESPHome sub-devices (`devices:` with their own `area_id`)</div>
+      <div class="seg" data-k="subDevices">
+        <button data-v="device">Device area only</button>
+        <button data-v="split">Sub-devices in their own areas</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Where areas show</h2>
+      <div class="lbl">Devices tab</div>
+      <div class="seg" data-k="grouping">
+        <button data-v="flat">One list (today)</button>
+        <button data-v="location">By location</button>
+        <button data-v="area">By location, then area</button>
+      </div>
+      <label class="tg"><input type="checkbox" data-k="template"><span>Dashboard template uses these areas<small>“Grouped by area” asks for a location and builds a heading per area (today it groups by the raw ESPHome text across all locations).</small></span></label>
+    </div>
+
+    <div class="group">
+      <h2>Simulated devices</h2>
+      <div class="hint" style="margin-bottom:6px">Location and the area each device's ESPHome config reports. Try typing “kitchen” on another device, or moving one to Office.</div>
+      <table class="sim" id="sim"></table>
+      <div style="margin-top:8px; display:flex; gap:6px"><button class="tool" id="resetSim">Reset devices and areas</button></div>
+    </div>
+
+    <div class="group">
+      <h2>Notes for the prompt</h2>
+      <textarea id="notes" placeholder="Anything else to include…"></textarea>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="stage">
+      <div class="col">
+        <div class="flow" id="screens"></div>
+        <div class="flow" id="themes"></div>
+        <div class="ph" id="phone"></div>
+      </div>
+      <div class="side">
+        <div class="box"><h3>What happened</h3><ul class="log" id="log"></ul></div>
+        <div class="box"><h3>Rules with these choices</h3><ul id="rules"></ul></div>
+      </div>
+    </div>
+    <div class="prompt">
+      <pre id="prompt"></pre>
+      <button class="copy" id="copy">Copy prompt</button> <span class="hint" id="copied"></span>
+    </div>
+  </main>
+</div>
+
+<script>
+const IC = {
+  back:"M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
+  chev:"M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
+  down:"M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+  up:"M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
+  more:"M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z",
+  plus:"M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z",
+  close:"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+  home:"M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z",
+  briefcase:"M10,2H14A2,2 0 0,1 16,4V6H20A2,2 0 0,1 22,8V19A2,2 0 0,1 20,21H4C2.89,21 2,20.1 2,19V8C2,6.89 2.89,6 4,6H8V4C8,2.89 8.89,2 10,2M14,6V4H10V6H14Z",
+  car:"M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z",
+  sofa:"M21,9V7C21,5.35 19.65,4 18,4H6C4.35,4 3,5.35 3,7V9C1.35,9 0,10.35 0,12V17C0,18.65 1.35,20 3,20V22H5V20H19V22H21V20C22.65,20 24,18.65 24,17V12C24,10.35 22.65,9 21,9M5,7C5,6.45 5.45,6 6,6H18C18.55,6 19,6.45 19,7V9.78C18.39,10.33 18,11.12 18,12V14H6V12C6,11.12 5.61,10.33 5,9.78V7Z",
+  marker:"M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A7,7 0 0,0 5,9C5,14.25 12,22 12,22C12,22 19,14.25 19,9A7,7 0 0,0 12,2Z",
+  chip:"M17,17H7V7H17M21,11V9H19V7C19,5.89 18.1,5 17,5H15V3H13V5H11V3H9V5H7C5.89,5 5,5.89 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11M13,13H11V11H13M15,9H9V15H15V9Z",
+  bulb:"M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
+  plug:"M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z",
+  dash:"M13,3V9H21V3M13,21H21V11H13M3,21H11V15H3M3,13H11V3H3V13Z",
+  tune:"M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z",
+  info:"M13,9H11V7H13M13,17H11V11H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z",
+  pencil:"M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z",
+};
+const svg = (k) => `<svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const DEFAULTS = { autoCreate:true, keepLink:true, removeEmpty:false, onDelete:'remember', override:'allowed', subDevices:'device', grouping:'area', template:true };
+const PRESETS = {
+  'Recommended': { ...DEFAULTS },
+  'ESPHome decides': { autoCreate:true, keepLink:true, removeEmpty:true, onDelete:'recreate', override:'esphome', subDevices:'split', grouping:'area', template:true },
+  'Manual areas': { autoCreate:false, keepLink:true, removeEmpty:false, onDelete:'remember', override:'allowed', subDevices:'device', grouping:'location', template:true },
+  'Minimal change': { autoCreate:true, keepLink:true, removeEmpty:false, onDelete:'remember', override:'allowed', subDevices:'device', grouping:'flat', template:false },
+};
+const S = { ...DEFAULTS, screen:'location', theme:'dark', openLoc:'home', editDev:'d1', openDev:'d1', expanded:new Set(), menu:null, dlg:null, snack:null };
+
+const LOCS = [{id:'home',name:'Home',icon:'home'},{id:'office',name:'Office',icon:'briefcase'},{id:'car',name:'Car',icon:'car'}];
+const SIM0 = () => [
+  {id:'d1',name:'Kitchen plug',icon:'plug',loc:'home',esp:'Kitchen',pick:null,on:true},
+  {id:'d2',name:'Living room lights',icon:'bulb',loc:'home',esp:'Living Room',pick:null,on:true},
+  {id:'d3',name:'Ceiling fan',icon:'chip',loc:'home',esp:'living room',pick:null,on:false},
+  {id:'d4',name:'Multi-room board',icon:'chip',loc:'home',esp:'Hallway',pick:null,on:true,subs:[{name:'Bathroom fan',esp:'Bathroom'},{name:'Kitchen light',esp:'Kitchen'}]},
+  {id:'d5',name:'Desk lamp',icon:'bulb',loc:'office',esp:'Desk',pick:null,on:true},
+  {id:'d6',name:'Server rack relay',icon:'plug',loc:'office',esp:'',pick:null,on:true},
+  {id:'d7',name:'Car tracker',icon:'chip',loc:'car',esp:'',pick:null,on:false},
+  {id:'d8',name:'Garden pump',icon:'plug',loc:null,esp:'Garden',pick:null,on:true},
+];
+let devs = SIM0(), areas = [], ignored = new Set(), log = [], seq = 0;
+const norm = s => (s || '').trim().toLowerCase();
+const locName = id => LOCS.find(l => l.id === id)?.name;
+const ev = (t) => { log.unshift({t, n:true}); log = log.slice(0, 9); };
+
+function findArea(loc, esp) {
+  const n = norm(esp);
+  return areas.find(a => a.loc === loc && (a.src === n || norm(a.name) === n));
+}
+function ensure(loc, esp, who) {
+  if (!loc || !norm(esp)) return null;
+  const a = findArea(loc, esp);
+  if (a) return a;
+  if (!S.autoCreate) return null;
+  if (S.onDelete === 'remember' && ignored.has(loc + '|' + norm(esp))) return null;
+  const na = { id:'a' + (++seq), loc, name:esp.trim(), src:norm(esp), auto:true };
+  areas.push(na);
+  ev(`Created area “${na.name}” in ${locName(loc)} (reported by ${who})`);
+  return na;
+}
+/** The areas a device is in: [{area, label}] (label = sub-device name, or null for the device itself). */
+function placements(d) {
+  if (!d.loc) return [];
+  const out = [];
+  let main = null;
+  if (d.pick && d.pick !== 'none' && S.override === 'allowed') main = areas.find(a => a.id === d.pick) || null;
+  else if (d.pick !== 'none' || S.override === 'esphome') main = ensure(d.loc, d.esp, d.name);
+  if (main) out.push({area:main, label:null});
+  if (S.subDevices === 'split') for (const s of d.subs || []) {
+    const a = ensure(d.loc, s.esp, d.name + ' › ' + s.name);
+    if (a && a !== main) out.push({area:a, label:s.name});
+  }
+  return out;
+}
+function mainArea(d) { return placements(d).find(p => !p.label)?.area || null; }
+function members(a) { const r = []; for (const d of devs) for (const p of placements(d)) if (p.area === a) r.push({d, label:p.label}); return r; }
+function sync() {
+  devs.forEach(placements);
+  if (S.removeEmpty) {
+    const empty = areas.filter(a => a.auto && members(a).length === 0);
+    empty.forEach(a => ev(`Removed empty area “${a.name}” from ${locName(a.loc)}`));
+    areas = areas.filter(a => !empty.includes(a));
+  }
+}
+function reportedBy(a) { // devices whose ESPHome config names this area (whether or not they are in it)
+  return devs.filter(d => d.loc === a.loc && (norm(d.esp) === norm(a.name) || norm(d.esp) === a.src || (d.subs || []).some(s => norm(s.esp) === norm(a.name) || norm(s.esp) === a.src)));
+}
+
+/* ---------- actions ---------- */
+function renameArea(a, name) {
+  const old = a.name; a.name = name.trim();
+  if (!S.keepLink) a.src = null;
+  a.auto = a.auto && S.keepLink;
+  ev(`Renamed “${old}” to “${a.name}”` + (S.keepLink ? ' (still collects devices reporting “' + old + '”)' : ''));
+}
+function deleteArea(a) {
+  const keys = new Set([a.src, norm(a.name)].filter(Boolean));
+  areas = areas.filter(x => x !== a);
+  devs.forEach(d => { if (d.pick === a.id) d.pick = null; });
+  ev(`Deleted area “${a.name}” from ${locName(a.loc)}`);
+  if (S.onDelete === 'remember') keys.forEach(k => { if (reportedBy({loc:a.loc, name:k, src:k}).length) ignored.add(a.loc + '|' + k); });
+  const before = areas.length;
+  sync();
+  if (areas.length > before) S.snack = `“${areas[areas.length - 1].name}” was created again: its devices still report it`;
+}
+function newArea(loc, name) {
+  if (findArea(loc, name)) { S.snack = `${locName(loc)} already has “${name}”`; return null; }
+  const a = { id:'a' + (++seq), loc, name:name.trim(), src:null, auto:false };
+  ignored.delete(loc + '|' + norm(name));
+  areas.push(a); ev(`Created area “${a.name}” in ${locName(loc)}`); return a;
+}
+
+/* ---------- phone ---------- */
+const sb = () => `<div class="sb"><span>9:41</span><span>▾ ▴ ▮</span></div>`;
+function header(title, sub, {back, close, actions = '', save} = {}) {
+  return `<div class="hd ${back || close ? 'nav' : ''}">${back ? `<div class="ib" data-act="${back}">${svg('back')}</div>` : ''}${close ? `<div class="ib" data-act="${close}">${svg('close')}</div>` : ''}
+    <div class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${actions}${save ? `<div class="tb" data-act="${save}">Save</div>` : ''}</div>`;
+}
+function navbar(on) {
+  const it = [['dash','Dashboard','dash'],['devices','Devices','chip'],['settings','Settings','tune']];
+  return `<div class="navbar">${it.map(([k,l,i]) => `<div class="${on===k?'on':''}" data-act="nav:${k}"><span class="pill">${svg(i)}</span>${l}</div>`).join('')}</div>`;
+}
+const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const devAv = d => `<div class="av ${d.on ? '' : 'muted'}">${svg(d.icon)}<span class="badge ${d.on ? '' : 'off'}"></span></div>`;
+const placeLine = d => { const a = mainArea(d); return [locName(d.loc), a?.name].filter(Boolean).join(' · ') || 'No location'; };
+
+function screenLocations() {
+  return header('Locations', null, {back:'nav:settings'}) + `<div class="body"><div class="card">${LOCS.map(l => {
+    const as = areas.filter(a => a.loc === l.id).length, ds = devs.filter(d => d.loc === l.id).length;
+    return `<div class="row" data-act="loc:${l.id}"><div class="av">${svg(l.icon)}</div><div class="tx"><b>${l.name}</b><small>${count(as,'area')} · ${count(ds,'device')}</small></div><span class="chev">${svg('chev')}</span></div>`;
+  }).join('')}<div class="row add" data-act="noop"><div class="av muted">${svg('plus')}</div><div class="tx"><b>New location</b></div></div></div></div>`;
+}
+function screenLocation() {
+  const l = LOCS.find(x => x.id === S.openLoc);
+  const as = areas.filter(a => a.loc === l.id).sort((a, b) => a.name.localeCompare(b.name));
+  const inLoc = devs.filter(d => d.loc === l.id);
+  const noArea = inLoc.filter(d => !mainArea(d));
+  const ign = [...ignored].filter(k => k.startsWith(l.id + '|')).map(k => k.split('|')[1]);
+  let h = header(l.name, `${count(as.length,'area')} · ${count(inLoc.length,'device')}`, {back:'scr:locations', actions:`<div class="ib">${svg('more')}</div>`});
+  h += `<div class="body"><div class="sec">Areas</div><div class="card">`;
+  for (const a of as) {
+    const m = members(a), open = S.expanded.has(a.id);
+    h += `<div class="row" data-act="exp:${a.id}"><div class="av">${svg('sofa')}</div><div class="tx"><b>${esc(a.name)}</b><small>${count(m.length,'device')}${a.auto ? ' · from ESPHome' : ''}</small></div>
+      <span class="ib sm">${svg(open ? 'up' : 'down')}</span><span class="ib sm" data-act="menu:${a.id}">${svg('more')}</span>
+      ${S.menu === a.id ? `<div class="menu"><div data-act="dlg:rename:${a.id}">Rename</div><div data-act="dlg:delete:${a.id}">Delete</div></div>` : ''}</div>`;
+    if (open) h += `<div class="inner">${m.length ? m.map(x => `<span class="tag">${esc(x.d.name)}${x.label ? ' › ' + esc(x.label) : ''}</span>`).join('') : '<span class="muted small">No devices yet. Pick this area in Edit device.</span>'}</div>`;
+  }
+  if (!as.length) h += `<div class="row" style="cursor:default"><div class="tx"><small style="white-space:normal">No areas yet.${S.autoCreate ? ' They appear when a device here reports one in its ESPHome config.' : ''}</small></div></div>`;
+  h += `<div class="row add" data-act="dlg:new:${l.id}"><div class="av muted">${svg('plus')}</div><div class="tx"><b>New area</b></div></div></div>`;
+  if (noArea.length) {
+    h += `<div class="sec gap">No area <span class="n">${noArea.length}</span></div><div class="card">${noArea.map(d => {
+      const why = !norm(d.esp) ? 'No area in its ESPHome config' : d.pick === 'none' ? 'Set to No area' : ignored.has(l.id + '|' + norm(d.esp)) ? `Reports “${esc(d.esp)}”, which you deleted` : `Reports “${esc(d.esp)}”`;
+      return `<div class="row" data-act="edit:${d.id}">${devAv(d)}<div class="tx"><b>${esc(d.name)}</b><small>${why}</small></div><span class="chev">${svg('chev')}</span></div>`;
+    }).join('')}</div>`;
+  }
+  if (ign.length && S.onDelete === 'remember') {
+    h += `<div class="note">${svg('info')}<div>Deleted, not created again: ${ign.map(n => `“${esc(n)}”`).join(', ')}. <span class="link" data-act="restore:${l.id}">Restore</span></div></div>`;
+  }
+  return h + `</div>`;
+}
+function devRow(d, sub) {
+  return `<div class="row" data-act="dev:${d.id}">${devAv(d)}<div class="tx"><b>${esc(d.name)}${sub ? ' › ' + esc(sub) : ''}</b><small>${esc(S.grouping === 'flat' ? placeLine(d) : S.grouping === 'location' ? (mainArea(d)?.name || 'No area') : (sub ? 'Sub-device' : ''))}${S.grouping === 'area' && !sub ? '' : ' · '}${d.on ? 'Online' : 'Offline'}</small></div></div>`;
+}
+function screenDevices() {
+  let h = header('Devices', `${devs.length} devices`, {actions:`<div class="ib">${svg('plus')}</div>`}) + `<div class="body">`;
+  if (S.grouping === 'flat') return h + devs.map(d => `<div class="card">${devRow(d)}</div>`).join('') + `</div>` + navbar('devices');
+  const groups = [...LOCS.map(l => ({l, ds:devs.filter(d => d.loc === l.id)})), {l:{id:null,name:'No location',icon:'marker'}, ds:devs.filter(d => !d.loc)}].filter(g => g.ds.length);
+  groups.forEach((g, i) => {
+    h += `<div class="sec ${i ? 'gap' : ''}">${svg(g.l.icon)} ${g.l.name} <span class="n">${g.ds.length}</span></div>`;
+    if (S.grouping === 'location' || !g.l.id) { h += g.ds.map(d => `<div class="card">${devRow(d)}</div>`).join(''); return; }
+    const as = areas.filter(a => a.loc === g.l.id).sort((a, b) => a.name.localeCompare(b.name));
+    for (const a of as) { const m = members(a); if (!m.length) continue; h += `<div class="sub2">${svg('sofa')} ${esc(a.name)}</div><div class="card">${m.map(x => devRow(x.d, x.label)).join('')}</div>`; }
+    const na = g.ds.filter(d => !mainArea(d));
+    if (na.length) h += `<div class="sub2">No area</div><div class="card">${na.map(d => devRow(d)).join('')}</div>`;
+  });
+  return h + `</div>` + navbar('devices');
+}
+function screenEdit() {
+  const d = devs.find(x => x.id === S.editDev);
+  const as = areas.filter(a => a.loc === d.loc).sort((a, b) => a.name.localeCompare(b.name));
+  const espA = d.loc ? findArea(d.loc, d.esp) : null;
+  let h = header('Edit device', null, {close:'back', save:'back'}) + `<div class="body">
+    <div class="field"><label>Name</label><input value="${esc(d.name)}" readonly></div>
+    <div class="sec">Location</div><div class="chips">${[...LOCS, {id:null,name:'No location'}].map(l => `<div class="chip ${d.loc === l.id ? 'on' : ''}" data-act="setloc:${l.id}">${l.name}</div>`).join('')}</div>
+    <div class="sec">Area</div>`;
+  if (!d.loc) return h + `<p class="muted small">Choose a location first; areas belong to a location.</p></div>`;
+  const espTxt = norm(d.esp) ? `“${esc(d.esp)}”` : 'none';
+  if (S.override === 'esphome') {
+    h += `<div class="card"><div class="rrow" style="cursor:default"><div class="tx"><b>${esc(mainArea(d)?.name || 'No area')}</b><small>From the device's ESPHome config (${espTxt})</small></div></div></div>`;
+  } else {
+    const follow = !d.pick;
+    h += `<div class="card"><div class="rrow" data-act="pick:"><span class="radio ${follow ? 'on' : ''}"></span><div class="tx"><b>Same as the device</b><small>ESPHome config says ${espTxt}${norm(d.esp) && !espA ? (S.autoCreate && !ignored.has(d.loc + '|' + norm(d.esp)) ? ', created on save' : ', not an area here') : ''}</small></div></div>`;
+    h += as.map(a => `<div class="rrow" data-act="pick:${a.id}"><span class="radio ${d.pick === a.id ? 'on' : ''}"></span><div class="tx"><b>${esc(a.name)}</b></div></div>`).join('');
+    h += `<div class="rrow" data-act="pick:none"><span class="radio ${d.pick === 'none' ? 'on' : ''}"></span><div class="tx"><b>No area</b></div></div>`;
+    h += `<div class="rrow" data-act="dlg:new:${d.loc}:${d.id}" style="color:var(--pri)">${svg('plus')}<div class="tx"><b style="font-weight:500">New area</b></div></div></div>`;
+  }
+  if ((d.subs || []).length) h += S.subDevices === 'split'
+    ? `<div class="note">${svg('info')}<div>Sub-devices follow their own ESPHome areas: ${d.subs.map(s => `${esc(s.name)} → ${esc(s.esp)}`).join(', ')}.</div></div>`
+    : `<div class="note">${svg('info')}<div>Its sub-devices report other areas (${d.subs.map(s => esc(s.esp)).join(', ')}); the whole device stays in one area.</div></div>`;
+  return h + `</div>`;
+}
+function screenDevice() {
+  const d = devs.find(x => x.id === S.openDev);
+  const ps = placements(d);
+  return header(d.name, placeLine(d) + ' · ' + (d.on ? 'Online' : 'Offline'), {back:'back', actions:`<div class="ib" data-act="edit:${d.id}">${svg('pencil')}</div>`})
+    + `<div class="body"><div class="sec">Device information</div><div class="card"><div class="grid">
+      <span>Location</span><span>${esc(locName(d.loc) || '—')}</span>
+      <span>Area</span><span>${esc(ps.find(p => !p.label)?.area.name || '—')}</span>
+      <span>ESPHome area</span><span>${esc(d.esp || '—')}</span>
+      ${ps.filter(p => p.label).map(p => `<span>${esc(p.label)}</span><span>${esc(p.area.name)}</span>`).join('')}
+      <span>Model</span><span>esp32dev</span></div></div>
+      <p class="muted small">Entities would follow here, grouped as today.</p></div>` + navbar('devices');
+}
+function dialog() {
+  const g = S.dlg; if (!g) return '';
+  if (g.type === 'new' || g.type === 'rename') {
+    const a = g.type === 'rename' ? areas.find(x => x.id === g.id) : null;
+    return `<div class="scrim"><div class="dlg"><h4>${a ? 'Rename area' : 'New area'}</h4>
+      <div class="field focus"><label>Name</label><input id="dlgIn" value="${esc(a ? a.name : '')}" placeholder="${a ? '' : 'e.g. Bedroom'}"></div>
+      ${a && a.src ? `<p class="muted small">${S.keepLink ? `Devices whose ESPHome config says “${esc(a.src)}” stay in it.` : `Devices whose ESPHome config says “${esc(a.src)}” will get a new area with that name.`}</p>` : ''}
+      <div class="acts"><div class="tb" data-act="dlgx">Cancel</div><div class="tb" data-act="dlgok">${a ? 'Rename' : 'Create'}</div></div></div></div>`;
+  }
+  const a = areas.find(x => x.id === g.id), m = members(a), rep = reportedBy(a).length;
+  if (S.onDelete === 'block' && m.length) return `<div class="scrim"><div class="dlg"><h4>Can't delete “${esc(a.name)}”</h4><p class="muted">Move its ${count(m.length,'device')} to another area first (Edit device › Area).</p><div class="acts"><div class="tb" data-act="dlgx">OK</div></div></div></div>`;
+  const txt = !m.length && !rep ? 'It has no devices.'
+    : S.onDelete === 'remember' ? `Its ${count(m.length,'device')} will have no area. ${rep ? 'Their ESPHome config still names it, but it won\'t be created again; you can restore it from this location.' : ''}`
+    : `Its ${count(m.length,'device')} still report it in ESPHome, so it will be created again right away.`;
+  return `<div class="scrim"><div class="dlg"><h4>Delete “${esc(a.name)}”?</h4><p class="muted">${txt}</p><div class="acts"><div class="tb" data-act="dlgx">Cancel</div><div class="tb" data-act="dlgdel">Delete</div></div></div></div>`;
+}
+let hist = [];
+function renderPhone() {
+  sync();
+  const ph = document.getElementById('phone');
+  ph.className = 'ph' + (S.theme === 'light' ? ' light' : '');
+  let body = '';
+  if (S.screen === 'locations') body = screenLocations() + navbar('settings');
+  else if (S.screen === 'location') body = screenLocation() + navbar('settings');
+  else if (S.screen === 'devices') body = screenDevices();
+  else if (S.screen === 'edit') body = screenEdit();
+  else body = screenDevice();
+  ph.innerHTML = sb() + body + dialog() + (S.snack ? `<div class="snack">${esc(S.snack)}</div>` : '');
+  const inp = document.getElementById('dlgIn'); if (inp) { inp.focus(); inp.select(); inp.onkeydown = e => { if (e.key === 'Enter') act('dlgok'); }; }
+}
+function go(scr) { hist.push(S.screen); S.screen = scr; }
+function act(a) {
+  S.snack = null;
+  const [k, v, w, x] = a.split(':');
+  if (k !== 'menu') S.menu = null;
+  if (k === 'nav') { S.screen = v === 'settings' ? 'locations' : v === 'devices' ? 'devices' : S.screen; hist = []; }
+  else if (k === 'scr') S.screen = v;
+  else if (k === 'loc') { S.openLoc = v; go('location'); }
+  else if (k === 'back') S.screen = hist.pop() || 'devices';
+  else if (k === 'exp') S.expanded.has(v) ? S.expanded.delete(v) : S.expanded.add(v);
+  else if (k === 'menu') S.menu = S.menu === v ? null : v;
+  else if (k === 'dlg') S.dlg = {type:v, id:w, dev:x};
+  else if (k === 'dlgx') S.dlg = null;
+  else if (k === 'dlgok') {
+    const val = document.getElementById('dlgIn').value.trim();
+    if (val) {
+      if (S.dlg.type === 'rename') { const ar = areas.find(z => z.id === S.dlg.id); if (findArea(ar.loc, val) && findArea(ar.loc, val) !== ar) S.snack = `${locName(ar.loc)} already has “${val}”`; else renameArea(ar, val); }
+      else { const na = newArea(S.dlg.id, val); if (na && S.dlg.dev) devs.find(d => d.id === S.dlg.dev).pick = na.id; }
+    }
+    S.dlg = null;
+  }
+  else if (k === 'dlgdel') { deleteArea(areas.find(z => z.id === S.dlg.id)); S.dlg = null; }
+  else if (k === 'restore') { [...ignored].filter(z => z.startsWith(v + '|')).forEach(z => ignored.delete(z)); ev(`Restored deleted areas in ${locName(v)}`); }
+  else if (k === 'edit') { S.editDev = v; go('edit'); }
+  else if (k === 'dev') { S.openDev = v; go('device'); }
+  else if (k === 'setloc') { const d = devs.find(z => z.id === S.editDev); d.loc = v === 'null' ? null : v; d.pick = null; ev(`Moved ${d.name} to ${locName(d.loc) || 'No location'}`); }
+  else if (k === 'pick') { const d = devs.find(z => z.id === S.editDev); d.pick = v || null; }
+  updateAll();
+}
+document.getElementById('phone').addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  e.stopPropagation(); act(t.dataset.act);
+});
+
+/* ---------- controls ---------- */
+function renderControls() {
+  document.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    if (el.type === 'checkbox') el.checked = S[k];
+    else el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S[k]));
+  });
+  document.getElementById('delHint').textContent = {
+    remember: 'Devices that report it move to No area and the app remembers not to create it again in that location; Restore brings it back.',
+    recreate: 'Deleting only helps for areas no device reports; otherwise the next sync creates it again.',
+    block: 'Delete is refused while the area has devices; move them first. Empty areas delete normally.',
+  }[S.onDelete];
+  document.getElementById('screens').innerHTML = [['locations','Settings › Locations'],['location','Location page'],['devices','Devices tab'],['edit','Edit device'],['device','Device page']]
+    .map(([k,l]) => `<button class="${S.screen===k?'on':''}" data-scr="${k}">${l}</button>`).join('');
+  document.getElementById('themes').innerHTML = ['dark','light'].map(t => `<button class="${S.theme===t?'on':''}" data-th="${t}">${t}</button>`).join('');
+  document.getElementById('sim').innerHTML = devs.map(d => `<tr><td title="${esc(d.name)}">${esc(d.name)}</td>
+    <td><select data-sim="loc" data-id="${d.id}">${[...LOCS,{id:'',name:'—'}].map(l => `<option value="${l.id}" ${(d.loc||'')===l.id?'selected':''}>${l.name}</option>`).join('')}</select></td>
+    <td><input data-sim="esp" data-id="${d.id}" value="${esc(d.esp)}" placeholder="no area"></td></tr>`
+    + (d.subs || []).map((s, i) => `<tr class="subr"><td>› ${esc(s.name)}</td><td></td><td><input data-sim="sub" data-id="${d.id}" data-i="${i}" value="${esc(s.esp)}"></td></tr>`).join('')).join('');
+}
+document.querySelectorAll('input[type=checkbox][data-k]').forEach(el => el.onchange = () => { S[el.dataset.k] = el.checked; updateAll(); });
+document.querySelectorAll('.seg[data-k]').forEach(el => el.onclick = e => { const b = e.target.closest('button'); if (!b) return; S[el.dataset.k] = b.dataset.v; updateAll(); });
+document.getElementById('screens').onclick = e => { const b = e.target.closest('button'); if (!b) return; hist = []; S.dlg = null; S.menu = null; S.screen = b.dataset.scr; updateAll(); };
+document.getElementById('themes').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.theme = b.dataset.th; updateAll(); };
+document.getElementById('sim').addEventListener('change', e => {
+  const t = e.target, d = devs.find(z => z.id === t.dataset.id); if (!d) return;
+  if (t.dataset.sim === 'loc') { d.loc = t.value || null; d.pick = null; ev(`Moved ${d.name} to ${locName(d.loc) || 'No location'}`); }
+  else if (t.dataset.sim === 'esp') { d.esp = t.value; ev(`${d.name} now reports area “${t.value || '—'}”`); }
+  else { d.subs[+t.dataset.i].esp = t.value; ev(`${d.name} › ${d.subs[+t.dataset.i].name} now reports “${t.value}”`); }
+  updateAll();
+});
+document.getElementById('resetSim').onclick = () => { devs = SIM0(); areas = []; ignored = new Set(); log = []; S.expanded = new Set(); updateAll(); };
+document.getElementById('presets').innerHTML = Object.keys(PRESETS).map(p => `<button data-p="${p}">${p}</button>`).join('');
+document.getElementById('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; Object.assign(S, PRESETS[b.dataset.p]); updateAll(); };
+document.getElementById('notes').oninput = updatePrompt;
+
+/* ---------- side boxes and prompt ---------- */
+function rules() {
+  const r = [];
+  r.push('Areas belong to one location; the same name can exist in Home and Office as two areas.');
+  r.push(S.autoCreate ? 'A device in a location that reports an ESPHome area joins the area with that name (case and spaces ignored), creating it if the location has none.'
+                      : 'Areas are only created by you; a device joins an existing area whose name matches its ESPHome area.');
+  r.push('Devices without a location have no area; moving a device to another location puts it in the matching area there.');
+  if (S.autoCreate) r.push(S.keepLink ? 'Renaming an automatic area keeps matching the ESPHome name it was created from.' : 'Renaming cuts the link: devices still reporting the old name make a new area.');
+  if (S.removeEmpty) r.push('Automatic areas vanish when empty; areas you create stay.');
+  r.push({remember:'Deleting an area devices report sends them to No area and is remembered per location (Restore undoes it).', recreate:'Deleting an area that devices still report brings it straight back.', block:'An area with devices cannot be deleted.'}[S.onDelete]);
+  r.push(S.override === 'allowed' ? 'Edit device can override: Same as the device (default), any area of its location, No area, or a new area.' : 'A device\'s area always comes from ESPHome; Edit device only shows it.');
+  r.push(S.subDevices === 'split' ? 'ESPHome sub-devices with their own area_id appear in those areas too (device › sub-device).' : 'Sub-device areas are ignored; a device is in one area.');
+  return r;
+}
+function updatePrompt() {
+  const grp = {flat:'keep the Devices tab as one list showing “Location · Area”', location:'group the Devices tab by location (area shown on each row)', area:'group the Devices tab by location, then by area, with a “No area” group last'}[S.grouping];
+  const lines = [
+    'Add areas inside locations to the ESPHome Controller app (design from .claude/playgrounds/location-areas.html).',
+    '',
+    'Model: each location owns a list of areas (id, name, the normalised ESPHome area name it was created from or null, automatic or user-made). A device keeps its location and gets an optional area choice: null = same as the device\'s ESPHome area (default), "none", or an area id of its location. Store areas with the locations in LocationStore; no migration needed (app data can be wiped).',
+    '',
+    'Behaviour:',
+    ...rules().map(x => '- ' + x),
+    '',
+    'Screens:',
+    '- Settings › Locations: each location row shows “N areas · M devices” and opens a location page.',
+    '- Location page: an Areas card (sofa icon, name, “N devices · from ESPHome” for automatic ones, expand to list devices, ⋮ Rename/Delete), a “New area” row, then a “No area” card listing devices without one and why' + (S.onDelete === 'remember' ? ', and a note of deleted ESPHome areas with Restore.' : '.'),
+    '- Rename and New area use an AlertDialog with a name field; duplicate names in a location are refused.',
+    `- Devices tab: ${grp}.`,
+    '- Edit device: Location chips, then an Area ' + (S.override === 'allowed' ? 'radio list (Same as the device with the ESPHome value, the location\'s areas, No area, New area).' : 'line that shows the ESPHome area read-only.'),
+    '- Device page and every place line keep “Location · Area”, now using the app area; Device information shows both Area and ESPHome area.',
+    S.template ? '- Dashboard template “Grouped by area” asks for a location and makes a heading per app area of it (plus No area).' : '- Leave the dashboard “Grouped by area” template as it is.',
+    '- The add flow: drop the current “location whose name matches the area” guess; the area is resolved inside the chosen location instead.',
+    '',
+    'Follow AGENTS.md: area sync is pure logic in its own file with unit tests (matching, auto-create, rename link, delete memory, location moves' + (S.subDevices === 'split' ? ', sub-devices' : '') + '); UI uses Palette roles, ScreenHeader, AppListRow and the inset rules; update README and AGENTS.md.',
+  ];
+  const notes = document.getElementById('notes').value.trim();
+  if (notes) lines.push('', 'Notes: ' + notes);
+  document.getElementById('prompt').textContent = lines.join('\n');
+}
+function updateAll() {
+  renderPhone(); renderControls();
+  document.getElementById('log').innerHTML = log.length ? log.map(l => `<li class="${l.n ? 'new' : ''}">${esc(l.t)}</li>`).join('') : '<li class="hint">Nothing yet.</li>';
+  log.forEach(l => l.n = false);
+  document.getElementById('rules').innerHTML = rules().map(r => `<li>${esc(r)}</li>`).join('');
+  updatePrompt();
+}
+document.getElementById('copy').onclick = () => { navigator.clipboard.writeText(document.getElementById('prompt').textContent).then(() => { const c = document.getElementById('copied'); c.textContent = 'Copied!'; setTimeout(() => c.textContent = '', 1500); }); };
+updateAll();
+</script>
+</body>
+</html>
