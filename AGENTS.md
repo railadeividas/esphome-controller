@@ -21,6 +21,19 @@ Colours follow `docs/DESIGN_RULES.md`: roles, not hex values, so every one of th
 - Decisions recorded there: no tile power button; "Unknown"/"Waiting for state" in plain secondary text without a dot; "Dim offline devices" is the one allowed whole-card alpha; section title colours are user content, independent of the style.
 - After a UI change, run the `ui-style-guardian` agent (`.claude/agents/ui-style-guardian.md`) on the changed files; it reports by default and fixes only when asked. Then check on the phone (Build and testing › Phone checks) in light, dark and pure black, and in landscape.
 
+## Settings, not hardcoded values (mandatory)
+
+The user wants everything that can reasonably be configured to be configurable, so nobody has to sweep the code for hardcoded values again. Apply this to every change, new code and code you touch.
+
+- **What goes in Settings:** any value or choice a user might reasonably want different. That includes timeouts, retry counts and waits, intervals and durations, buffer and history sizes, defaults (which tab, window or level opens), which items or entity kinds are shown, confirmations, formats, and on/off behaviours. If you write such a value as a literal or constant, add its setting in the same change, with the default equal to the current behaviour. If you find one in existing code, move it to Settings or list it under **Next › Settings candidates**.
+- **How:**
+  - Group values in the settings class of the matching Settings page: `ConnectionSettings` (Connections), `DeviceSettings` (Devices), `LogSettings` (Logs), `ChartSettings` (Chart). A single page-wide toggle may be a plain `LocationStore` preference, like `keepScreenOn`. Per-dashboard options go in `DashboardSettings` or `Section`.
+  - Each class has `encode`/`decode` to JSON in its own preference. Missing or unknown values fall back to the default, and numbers are clamped or limited to the offered choices.
+  - Add a row on the Settings page (switch, slider, or a `ChoiceDialog` row), keep "Reset to defaults" working, and update README and this file.
+  - Add a unit test for the codec and for any logic that uses the value.
+- **Passing values down:** pass them as parameters: session constructor arguments (`DeviceSession.Timeouts`, `maxLogLines`), `ConnectionManager` properties set from `AppScreen`, or composition locals (`LocalDeviceSettings`). `api/` code never reads preferences.
+- **Kept fixed on purpose:** protocol and crypto constants; layout tokens (`PageGap`, `GroupGap`, `RailWidth`, `PageFade`, `TouchTarget`); colours (`Palette.kt`, which has its own rules); safety floors (a code a lock requires is always asked for; encryption never silently downgrades); and internal mechanics with no visible effect (the 1 s retry tick, the 10 s merge of discovery requests, animation timings). Give a new constant of this kind a short comment saying why it is fixed.
+
 ## Implementation map
 
 - Kotlin, Jetpack Compose, Android NSD, Gradle; application ID and namespace `com.example.esphomecontroller`. Minimum Android API 26, compile/target API 35. The current Noise dependency supports encrypted connections only on API 33+; keep that limitation explicit until a compatible implementation is verified.
@@ -57,7 +70,7 @@ Content hid behind the phone's navigation buttons several times because screens 
 
 ## Current state and next work
 
-Updated 2026-12-02. `main` is pushed through `3e0b93f` (tile power buttons removed); every push runs the release workflow, and the last checked runs succeeded (latest published tag seen: v0.13.0). Recent work, newest first: tile power buttons removed; long sensor values (one line with "…" in list rows, own line in the sheet); nine colour styles and pure black; bottom fade above the bar; landscape navigation rail and side insets; the phone helper `tools/phone/phone.py`; window-inset rules; live sensor chart and binary timeline; dashboard-wide tap and long-press actions. The release keystore (`~/esphome-controller-signing.keystore`, alias `androiddebugkey`, standard debug-key passwords) matches the phone's installed app, so locally signed release builds (`./docker/release.sh`) install over it in place; APKs from older GitHub releases may be signed with a different key.
+Updated 2026-12-02. `main` is pushed through `40e5d66` (flaky `ProbeTest` fixed after it failed the release run for `8aa8d09`); every push runs the release workflow (latest published tag seen: v0.13.0; the run for `40e5d66` was queued, not yet confirmed). Recent work, newest first: Settings › Devices and the other new settings, Settings › Connections, Logs colours and Settings › Logs, tile power buttons removed; long sensor values (one line with "…" in list rows, own line in the sheet); nine colour styles and pure black; bottom fade above the bar; landscape navigation rail and side insets; the phone helper `tools/phone/phone.py`; window-inset rules; live sensor chart and binary timeline; dashboard-wide tap and long-press actions. The release keystore (`~/esphome-controller-signing.keystore`, alias `androiddebugkey`, standard debug-key passwords) matches the phone's installed app, so locally signed release builds (`./docker/release.sh`) install over it in place; APKs from older GitHub releases may be signed with a different key.
 
 **Model and storage**
 - Devices are app-level (`LocationStore`, preference file `locations`, keys `locations`, `devices`, `selected`), each with an optional `locationId`. Setup/edit has a Location picker ("No location" allowed); new devices always start with no location and only the user sets one (there is no "checked" location for new devices; `LocationStore.selected` is no longer used to assign them). Deleting a location unassigns its devices; removing a device deletes it, its keys and its saved controls. User-facing wording is "location"; the first tab is "Dashboard".
@@ -93,7 +106,7 @@ Updated 2026-12-02. `main` is pushed through `3e0b93f` (tile power buttons remov
 - Web server: light on/off and brightness, switch, select, number, button, cover, valve, fan (on/off, speed, oscillation), lock, logs.
 
 **Verification**
-- `./docker/build.sh` passes with 111 unit tests (including `ColourRulesTest`): protocol decoding and commands for every platform, probes against fake devices, TXT parsing, codec round trips, web protocol, Noise loopback, Improv packets and DPP URIs, dashboard templates/codec/reordering and tap/long-press resolution, sensor chart helpers, reconnect policy, tile columns (`TileColumnsTest`) and the inset rules (`WindowInsetsRulesTest`).
+- `./docker/build.sh` passes with 125 unit tests (including `ColourRulesTest`, `ConnectionSettingsTest`, `DeviceSettingsTest`): protocol decoding and commands for every platform, probes against fake devices, TXT parsing, codec round trips, web protocol, Noise loopback, Improv packets and DPP URIs, dashboard templates/codec/reordering and tap/long-press resolution, sensor chart helpers, reconnect policy, tile columns (`TileColumnsTest`) and the inset rules (`WindowInsetsRulesTest`).
 - Hardware, by the agent with `tools/phone/phone.py` (screenshots, no device commands): Dashboard, edit mode, both sheets, entity picker, Devices, Edit device, Settings and Appearance in portrait and both landscape rotations, 3-button and gesture navigation, keyboard open; all nine colour styles in dark, Graphite & Amber in light; bottom fade; long values; live connections and states of the user's devices. By the user: light colour controls on a real bulb, toggling from tiles. Not exercised on hardware: web-server sessions, newer platforms (cover, valve, lock, climate; no such devices), provisioning, the rejected-key path, snackbar Retry, Logs filters. Do not trigger real-device commands without user authorization.
 
 **Provisioning (new, 2026-11-30)**
@@ -101,6 +114,10 @@ Updated 2026-12-02. `main` is pushed through `3e0b93f` (tile power buttons remov
 
 **Next**
 - Check on hardware: retry limits and Devices pull to refresh, Logs filters and share, the sensor chart's drag to read and Settings › Chart, dashboard templates and the picker with many devices.
+- Settings candidates (from the 2026-12-02 code review; build them or move them to "kept fixed" with a reason):
+  - Should follow Settings › Connections: the setup Test connection (`api/Probe.kt`: 5 s connect, 8 s total) ignores the connect timeout, and the web event stream read timeout (90 s, `createWebClient`) ignores keepalive.
+  - Wi-Fi setup timeouts (`ProvisionScreen.kt` 30 s scan; `ImprovBle.kt` 20 s connect, 40 s join), for example as a "Wi-Fi setup" group in Connections.
+  - Maybe: send slider values while dragging (needs throttling), pending spinner timeout (5 s), show already-added devices in Discover, Device information expanded by default, a global tile size instead of the 140 dp minimum, 12/24 h and millisecond log times, a "Clear saved controls" action, keeping connections in the background (large change).
 - Ideas mentioned but not built: an outline on colour-style dots so Monochrome's near-black light accent shows on dark cards; drag-and-drop reordering; sub-device grouping.
 - Platform gaps: climate target humidity, light white/cold-warm controls, web climate and web light colour (formats unverified), remaining platforms, Android 17 local-network permissions.
 
